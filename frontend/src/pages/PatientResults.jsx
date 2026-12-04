@@ -4,6 +4,7 @@ import api from '../services/api'
 import SeverityBadge from '../components/SeverityBadge'
 import StatusBadge from '../components/StatusBadge'
 import BlockchainVerification from '../components/BlockchainVerification'
+import Disclaimer from '../components/Disclaimer'
 import { fadeInUp, stagger } from '../animations/motionVariants'
 import '../styles/DoctorReport.css'
 
@@ -404,6 +405,9 @@ export default function PatientResults() {
             </motion.section>
           </motion.div>
         </section>
+
+        {/* Disclaimer (FR-23) */}
+        <Disclaimer />
 
         {/* Blockchain Verification */}
         {report?.transactionHash && (
