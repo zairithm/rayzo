@@ -47,7 +47,7 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 uvicorn app:app --port 8000
 
-# 2) Backend  → http://localhost:8080  (Swagger UI at /)
+# 2) Backend  → http://localhost:8080  (Swagger UI at /swagger-ui.html)
 cd backend
 set MONGODB_URI=mongodb+srv://...      # PowerShell: $env:MONGODB_URI="..."
 set JWT_SECRET=some-long-random-secret-at-least-32-characters
