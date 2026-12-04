@@ -1,15 +1,17 @@
-import { useEffect, useState, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { motion, AnimatePresence } from 'framer-motion'
+import { ArrowRight, Building2, ImageUp, Stethoscope, UserMinus, X } from 'lucide-react'
 import api from '../services/api'
 import { fadeInUp, stagger } from '../animations/motionVariants'
 import { uploadXrayWithPendingResult } from '../services/patientClient'
+import { ROUTES } from '../utils/constants'
+import { Alert, Field, PageHeader, PageLoader, Spinner } from '../components/ui'
 
-const ProfileItem = ({ label, value }) => (
-  <div>
-    <p className="text-sm text-slate-500 mb-0.5">{label}</p>
-    <p className="font-medium text-slate-800">{value ?? '—'}</p>
-  </div>
-)
+const errorText = (err, fallback) => {
+  const d = err?.response?.data
+  return (typeof d === 'string' && d) || d?.message || fallback
+}
 
 export default function PatientProfile() {
   const [profile, setProfile] = useState(null)
@@ -22,34 +24,39 @@ export default function PatientProfile() {
   const [removingDoctor, setRemovingDoctor] = useState(false)
 
   const [selectedFile, setSelectedFile] = useState(null)
+  const [previewUrl, setPreviewUrl] = useState(null)
+  const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
-  const [uploadSuccess, setUploadSuccess] = useState('')
+  const [uploadSuccess, setUploadSuccess] = useState(false)
   const fileInputRef = useRef(null)
 
   const fetchProfile = async () => {
-    setLoading(true)
     setError('')
     try {
       const res = await api.get('/user/my-profile')
       setProfile(res.data)
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load profile')
+      setError(errorText(err, 'Failed to load profile'))
       setProfile(null)
     } finally {
       setLoading(false)
     }
   }
 
-  const fetchDoctors = async () => {
-    setShowDoctors(true)
+  const loadDoctors = async () => {
     try {
       const res = await api.get('/patient/get-all-doctor')
       setDoctors(res.data || [])
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load doctors')
+      setError(errorText(err, 'Failed to load doctors'))
       setDoctors([])
     }
+  }
+
+  const openDoctorPicker = async () => {
+    setShowDoctors(true)
+    await loadDoctors()
   }
 
   const selectDoctor = async (doctorId) => {
@@ -60,9 +67,9 @@ export default function PatientProfile() {
       await api.post(`/patient/select-doctor/${doctorId}`)
       await fetchProfile()
       setShowDoctors(false)
-      setSuccess('Doctor assigned successfully.')
+      setSuccess('Doctor assigned. You can upload your X-ray now.')
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to select doctor')
+      setError(errorText(err, 'Failed to select doctor'))
     } finally {
       setSelectingDoctor(null)
     }
@@ -75,18 +82,31 @@ export default function PatientProfile() {
     try {
       await api.delete('/patient/remove-doctor')
       await fetchProfile()
-      setSuccess('Doctor removed successfully.')
+      setSuccess('Doctor removed.')
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to remove doctor')
+      setError(errorText(err, 'Failed to remove doctor'))
     } finally {
       setRemovingDoctor(false)
     }
   }
 
-  const handleFileChange = (e) => {
-    setSelectedFile(e.target.files?.[0] || null)
+  const pickFile = (file) => {
     setUploadError('')
-    setUploadSuccess('')
+    setUploadSuccess(false)
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    if (!file) {
+      setSelectedFile(null)
+      setPreviewUrl(null)
+      return
+    }
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      setUploadError('Please choose a JPEG or PNG chest X-ray image.')
+      setSelectedFile(null)
+      setPreviewUrl(null)
+      return
+    }
+    setSelectedFile(file)
+    setPreviewUrl(URL.createObjectURL(file))
   }
 
   const handleUpload = async (e) => {
@@ -95,17 +115,16 @@ export default function PatientProfile() {
 
     setUploading(true)
     setUploadError('')
-    setUploadSuccess('')
+    setUploadSuccess(false)
 
     try {
       await uploadXrayWithPendingResult(selectedFile)
-      setUploadSuccess('X-ray uploaded successfully.')
-      setSelectedFile(null)
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
+      pickFile(null) // clears the selection (and any old message) first
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setSuccess('')
+      setUploadSuccess(true)
     } catch (err) {
-      setUploadError(err.response?.data?.message || 'Failed to upload X-ray')
+      setUploadError(errorText(err, 'Failed to upload X-ray'))
     } finally {
       setUploading(false)
     }
@@ -113,219 +132,216 @@ export default function PatientProfile() {
 
   useEffect(() => {
     fetchProfile()
+    loadDoctors()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (loading) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin" />
-          <p className="text-slate-500">Loading profile...</p>
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => () => previewUrl && URL.revokeObjectURL(previewUrl), [previewUrl])
+
+  if (loading) return <PageLoader label="Loading profile" />
 
   if (error && !profile) {
     return (
-      <div className="p-8">
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
-          <p className="font-medium">{error}</p>
-          <button
-            onClick={fetchProfile}
-            className="mt-4 px-4 py-2 rounded-lg bg-red-100 hover:bg-red-200 font-medium"
-          >
-            Retry
-          </button>
-        </div>
+      <div className="p-8 max-w-xl">
+        <Alert type="error" action={<button onClick={fetchProfile} className="nb-btn nb-btn-white nb-btn-sm">Retry</button>}>
+          {error}
+        </Alert>
       </div>
     )
   }
 
-  const profileData = profile || {}
-  const hasDoctor = !!profileData.doctorId
-  console.log(profileData.fullName)
+  const p = profile || {}
+  const hasDoctor = !!p.doctorId
+  const myDoctor = doctors.find((d) => d.id === p.doctorId)
+
   return (
-    <div className="p-6 lg:p-8 max-w-5xl mx-auto">
-      <motion.div
-        variants={stagger}
-        initial="initial"
-        animate="animate"
-        className="space-y-8"
-      >
+    <div className="p-5 sm:p-8 max-w-6xl mx-auto">
+      <motion.div variants={stagger} initial="initial" animate="animate" className="space-y-6">
         <motion.div variants={fadeInUp}>
-          <h1 className="text-2xl font-bold text-slate-800">Patient Profile</h1>
-          <p className="text-slate-500 mt-1">Your personal and medical information</p>
+          <PageHeader kicker="Patient record" title="Profile & X-ray upload" subtitle="Your details, your doctor, and your scan." />
         </motion.div>
 
-        {error && profile && (
-          <motion.div
-            variants={fadeInUp}
-            className="rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700"
-          >
-            <p className="text-sm font-medium">{error}</p>
-          </motion.div>
-        )}
+        {error && <Alert type="error">{error}</Alert>}
+        {success && <Alert type="success">{success}</Alert>}
 
-        {success && (
-          <motion.div
-            variants={fadeInUp}
-            className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700"
-          >
-            <p className="text-sm font-medium">{success}</p>
-          </motion.div>
-        )}
-
-        <motion.div
-          variants={fadeInUp}
-          className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur p-6 lg:p-8 shadow-lg"
-        >
-          <div className="grid md:grid-cols-2 gap-6">
-            <ProfileItem label="Full Name" value={profileData.fullName} />
-            <ProfileItem label="Email" value={profileData.email} />
-            <ProfileItem label="Role" value={profileData.role} />
-            <ProfileItem label="Age" value={profileData.age} />
-            <ProfileItem label="Gender" value={profileData.gender} />
-            <ProfileItem label="Blood Group" value={profileData.bloodGroup} />
-            <ProfileItem label="Phone" value={profileData.phone} />
-            <ProfileItem label="Doctor" value={hasDoctor ? 'Assigned' : 'Not assigned'} />
-          </div>
-
-          {hasDoctor ? (
-            <div className="mt-8 pt-6 border-t border-slate-200 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-semibold text-slate-800">Assigned Doctor</h2>
-                  <p className="text-sm text-slate-500">
-                    Your scans and reports will be reviewed by your assigned doctor.
-                  </p>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Doctor ID: <span className="font-medium">{profileData.doctorId}</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={removeDoctor}
-                  disabled={removingDoctor}
-                  className="px-6 py-3 rounded-xl bg-red-600 text-white font-medium hover:bg-red-700 disabled:opacity-60"
-                >
-                  {removingDoctor ? 'Removing...' : 'Remove Doctor'}
-                </button>
+        <div className="grid lg:grid-cols-[1fr_1.25fr] gap-6 items-start">
+          {/* Patient chart */}
+          <motion.section variants={fadeInUp} className="nb-card overflow-hidden">
+            <div className="flex items-center gap-4 px-6 py-5 bg-main-soft border-b-2 border-ink">
+              <span className="w-14 h-14 rounded-full bg-white border-2 border-ink flex items-center justify-center text-xl font-black">
+                {(p.fullName || '?').trim().charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-xl truncate">{p.fullName || '—'}</h2>
+                <p className="font-mono-id truncate">{p.email}</p>
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5 p-6">
+              <Field label="Age" value={p.age} />
+              <Field label="Gender" value={p.gender} />
+              <Field label="Phone" value={p.phone} />
+              <Field label="Role" value={p.role} />
+              <Field label="Doctor" value={hasDoctor ? 'Assigned' : 'Not assigned'} />
+            </div>
+            {p.bloodGroup && (
+              <div className="mx-6 mb-6 flex items-center justify-between rounded-base border-2 border-ink bg-cross-soft px-4 py-2">
+                <span className="nb-kicker">Blood group</span>
+                <span className="text-2xl font-black">{p.bloodGroup}</span>
+              </div>
+            )}
+          </motion.section>
 
-              <form onSubmit={handleUpload} className="mt-6 pt-6 border-t border-slate-200">
-                <h3 className="text-lg font-semibold text-slate-800 mb-2">Upload X-ray</h3>
-                <p className="text-sm text-slate-500 mb-4">
-                  Upload your chest X-ray image for AI-assisted analysis. Only your assigned doctor
-                  can review the results.
-                </p>
-
-                {uploadError && (
-                  <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                    {uploadError}
-                  </div>
+          <div className="space-y-6">
+            {/* Doctor */}
+            <motion.section variants={fadeInUp} className="nb-card p-6">
+              <div className="flex items-center justify-between gap-3">
+                <span className="nb-kicker"><Stethoscope className="w-4 h-4" /> Assigned doctor</span>
+                {hasDoctor && (
+                  <button type="button" onClick={removeDoctor} disabled={removingDoctor} className="nb-btn nb-btn-white nb-btn-sm">
+                    {removingDoctor ? <Spinner className="w-3 h-3" /> : <UserMinus className="w-3.5 h-3.5" />} Remove
+                  </button>
                 )}
-
-                {uploadSuccess && (
-                  <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {uploadSuccess}
+              </div>
+              {hasDoctor ? (
+                <div className="mt-4 flex items-center gap-4">
+                  <span className="w-12 h-12 rounded-base bg-mint border-2 border-ink flex items-center justify-center">
+                    <Stethoscope className="w-6 h-6" strokeWidth={2.5} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-black text-lg truncate">{myDoctor?.fullName || 'Your doctor'}</p>
+                    <p className="text-sm text-black/65 truncate">
+                      {[myDoctor?.specialization, myDoctor?.hospitalName].filter(Boolean).join(' · ') || `ID ${p.doctorId}`}
+                    </p>
                   </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="block w-full text-sm text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!selectedFile || uploading || !hasDoctor}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-60"
-                  >
-                    {uploading && (
-                      <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                    )}
-                    {uploading ? 'Uploading...' : 'Upload X-ray'}
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <p className="text-sm text-black/70">Choose the doctor who will review your X-ray. Uploading is enabled after that.</p>
+                  <button type="button" onClick={openDoctorPicker} className="nb-btn mt-4">
+                    <Stethoscope className="w-4 h-4" /> Choose doctor
                   </button>
                 </div>
+              )}
+            </motion.section>
 
-                <p className="mt-2 text-xs text-slate-500">
-                  Supported formats: JPG, PNG and other standard image formats exported from X-ray
-                  systems.
-                </p>
-              </form>
-            </div>
-          ) : (
-            <div className="mt-8 pt-6 border-t border-slate-200">
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Select Doctor</h2>
-              <p className="text-slate-500 text-sm mb-4">
-                You don&apos;t have an assigned doctor yet. Choose one from the list below to enable
-                X-ray uploads and detailed analysis.
-              </p>
-              <button
-                type="button"
-                onClick={fetchDoctors}
-                className="px-6 py-3 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
+            {/* Upload */}
+            <motion.form variants={fadeInUp} onSubmit={handleUpload} className={`nb-card p-6 ${hasDoctor ? '' : 'opacity-60'}`}>
+              <span className="nb-kicker"><ImageUp className="w-4 h-4" /> Upload chest X-ray</span>
+
+              {uploadError && <Alert type="error" className="mt-4">{uploadError}</Alert>}
+              {uploadSuccess && (
+                <Alert
+                  type="success"
+                  className="mt-4"
+                  action={<Link to={ROUTES.patientResults} className="nb-btn nb-btn-white nb-btn-sm">View report <ArrowRight className="w-3 h-3" /></Link>}
+                >
+                  X-ray analysed and report saved.
+                </Alert>
+              )}
+
+              <label
+                htmlFor="xray-file"
+                onDragOver={(e) => { e.preventDefault(); if (hasDoctor) setDragging(true) }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragging(false)
+                  if (hasDoctor) pickFile(e.dataTransfer.files?.[0])
+                }}
+                className={`mt-4 flex items-center gap-4 rounded-base border-2 border-dashed border-ink p-4 transition-colors ${
+                  hasDoctor ? 'cursor-pointer hover:bg-main-soft/40' : 'cursor-not-allowed'
+                } ${dragging ? 'bg-main-soft' : 'bg-paper'}`}
               >
-                Choose Doctor
+                <span className="w-24 h-24 shrink-0 bg-ink rounded-base border-2 border-ink overflow-hidden flex items-center justify-center">
+                  {previewUrl ? (
+                    <img src={previewUrl} alt="Selected X-ray preview" className="w-full h-full object-cover grayscale" />
+                  ) : (
+                    <ImageUp className="w-8 h-8 text-white/70" />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-black">{selectedFile ? selectedFile.name : 'Drop an X-ray here or click to browse'}</span>
+                  <span className="block text-xs text-black/60 mt-1">
+                    {selectedFile ? `${(selectedFile.size / 1024).toFixed(0)} KB · ready to analyse` : 'JPEG or PNG, frontal chest view'}
+                  </span>
+                </span>
+                <input
+                  id="xray-file"
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  onChange={(e) => pickFile(e.target.files?.[0] || null)}
+                  disabled={!hasDoctor}
+                  className="sr-only"
+                />
+              </label>
+
+              <button type="submit" disabled={!selectedFile || uploading || !hasDoctor} className="nb-btn nb-btn-red w-full mt-5 py-3">
+                {uploading ? <><Spinner /> Analysing X-ray...</> : 'Analyse X-ray'}
               </button>
-            </div>
-          )}
-        </motion.div>
+              {uploading && (
+                <p className="mt-2 text-xs text-center font-semibold text-black/60">
+                  Running the AI model and sealing the report on the blockchain — this can take a little while.
+                </p>
+              )}
+            </motion.form>
+          </div>
+        </div>
       </motion.div>
 
-      {/* Doctor Selection Modal */}
-      {showDoctors && (
-        <div
-          className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
-          onClick={() => setShowDoctors(false)}
-        >
+      {/* Doctor picker */}
+      <AnimatePresence>
+        {showDoctors && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto shadow-2xl"
+            className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowDoctors(false)}
           >
-            <h2 className="text-xl font-semibold text-slate-800 mb-4">Select a Doctor</h2>
-            <div className="space-y-4">
-              {doctors.map((doc) => (
-                <div
-                  key={doc.id}
-                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <p className="text-sm text-slate-500">Specialization: {doc.specialization}</p>
-                    <p className="text-sm text-slate-500">Hospital: {doc.hospitalName}</p>
-                    <p className="text-sm text-slate-500">Experience: {doc.experience}</p>
-                    <p className="text-sm text-slate-500">Phone: {doc.phone}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => selectDoctor(doc.id)}
-                    disabled={selectingDoctor === doc.id}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700 disabled:opacity-70 shrink-0"
-                  >
-                    {selectingDoctor === doc.id ? 'Selecting...' : 'Select Doctor'}
-                  </button>
-                </div>
-              ))}
-              {doctors.length === 0 && (
-                <p className="text-sm text-slate-500">No doctors are available at the moment.</p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowDoctors(false)}
-              className="mt-6 w-full py-2.5 rounded-xl border border-slate-200 text-slate-600 font-medium hover:bg-slate-50"
+            <motion.div
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="nb-card w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose a doctor"
             >
-              Close
-            </button>
+              <div className="flex items-center justify-between px-6 py-4 bg-mint border-b-2 border-ink">
+                <h2 className="text-xl">Choose a doctor</h2>
+                <button type="button" onClick={() => setShowDoctors(false)} className="nb-btn nb-btn-white nb-btn-sm !px-1.5" aria-label="Close">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-5 space-y-3 overflow-y-auto">
+                {doctors.map((doc) => (
+                  <div key={doc.id} className="flex items-center gap-4 p-4 rounded-base border-2 border-ink bg-white">
+                    <span className="w-11 h-11 shrink-0 rounded-full bg-mint-soft border-2 border-ink flex items-center justify-center">
+                      <Stethoscope className="w-5 h-5" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-black truncate">{doc.fullName || 'Doctor'}</p>
+                      <p className="text-xs text-black/65">{doc.specialization} · {doc.experience} yrs</p>
+                      <p className="text-xs text-black/65 flex items-center gap-1 truncate"><Building2 className="w-3 h-3" /> {doc.hospitalName}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => selectDoctor(doc.id)}
+                      disabled={selectingDoctor === doc.id}
+                      className="nb-btn nb-btn-mint nb-btn-sm shrink-0"
+                    >
+                      {selectingDoctor === doc.id ? 'Selecting...' : 'Select'}
+                    </button>
+                  </div>
+                ))}
+                {doctors.length === 0 && <p className="text-sm font-semibold text-black/60">No doctors are registered yet.</p>}
+              </div>
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   )
 }

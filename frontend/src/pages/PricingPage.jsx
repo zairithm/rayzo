@@ -1,10 +1,6 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { Stethoscope, ArrowLeft } from 'lucide-react'
-import { ROUTES, COLORS } from '../utils/constants'
 import PlanCard from '../components/PlanCard'
 import Footer from '../components/Footer'
-import NavbarProButton from '../components/NavbarProButton'
+import PublicHeader from '../components/PublicHeader'
 
 const plans = [
   {
@@ -15,25 +11,25 @@ const plans = [
       'Patients do not have a fixed subscription. The consultation fee is determined by the consulting doctor, government regulations, and hospital policies. Government hospitals may set very low regulated fees.',
     features: [
       'Upload X-ray images',
-      'AI fracture detection',
+      'AI lung disease screening',
       'Doctor-reviewed diagnosis',
       'Access medical report',
       'Secure patient records',
     ],
     buttonText: 'Use as Patient',
     isPopular: false,
-    accentColor: '#059669',
+    accentColor: 'bg-mint',
   },
   {
     name: 'Doctor Plan',
     price: '₹2,000',
     priceSuffix: '/ month',
     description:
-      'For individual doctors who want to use the AI fracture detection system in their clinic.',
+      'For individual doctors who want to use the AI lung X-ray screening system in their clinic.',
     features: [
       'Unlimited patient checkups',
       'Upload and analyze X-ray images',
-      'AI fracture detection with heatmap visualization',
+      'AI lung screening with Grad-CAM heatmaps',
       'Access patient reports',
       'Write clinician notes',
       'Patient history tracking',
@@ -41,7 +37,7 @@ const plans = [
     ],
     buttonText: 'Get Doctor Plan',
     isPopular: true,
-    accentColor: COLORS.primary,
+    accentColor: 'bg-main',
   },
   {
     name: 'Hospital / Enterprise',
@@ -59,119 +55,35 @@ const plans = [
     ],
     buttonText: 'Register Hospital',
     isPopular: false,
-    accentColor: '#7C3AED',
+    accentColor: 'bg-violet',
   },
 ]
 
 export default function PricingPage() {
-  const navigate = useNavigate()
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/30 flex flex-col">
-      {/* Animated background blobs */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <motion.div
-          className="absolute -top-1/3 -right-1/4 w-[600px] h-[600px] rounded-full opacity-20"
-          style={{
-            background: `radial-gradient(circle, ${COLORS.primaryLight}55 0%, transparent 70%)`,
-          }}
-          animate={{ x: [0, 30, 0], y: [0, -20, 0] }}
-          transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <motion.div
-          className="absolute -bottom-1/4 -left-1/4 w-[500px] h-[500px] rounded-full opacity-15"
-          style={{
-            background: `radial-gradient(circle, #7C3AED44 0%, transparent 70%)`,
-          }}
-          animate={{ x: [0, -20, 0], y: [0, 20, 0] }}
-          transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      </div>
+    <div className="min-h-screen flex flex-col">
+      <PublicHeader />
 
-      {/* Header */}
-      <header className="relative z-10 border-b border-slate-200/60 bg-white/80 backdrop-blur">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link to={ROUTES.home} className="flex items-center gap-2">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center"
-                style={{ backgroundColor: COLORS.primary }}
-              >
-                <Stethoscope className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-semibold text-slate-800 text-lg">Rayzo</span>
-            </Link>
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => navigate(-1)}
-                className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back
-              </button>
-              <Link
-                to={ROUTES.login}
-                className="text-sm font-medium text-slate-600 hover:text-slate-900"
-              >
-                Log in
-              </Link>
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                <Link
-                  to={ROUTES.register}
-                  className="inline-block px-4 py-2 rounded-lg text-sm font-medium text-white"
-                  style={{ backgroundColor: COLORS.accent }}
-                >
-                  Get started
-                </Link>
-              </motion.div>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main content */}
-      <main className="relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
-        {/* Page heading */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="text-center max-w-2xl mx-auto mb-16"
-        >
-          <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight">
-            Choose Your{' '}
-            <span
-              className="bg-clip-text text-transparent"
-              style={{
-                backgroundImage: `linear-gradient(135deg, ${COLORS.primary}, ${COLORS.primaryLight}, #7C3AED)`,
-              }}
-            >
-              Plan
-            </span>
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-16">
+        <div className="text-center max-w-2xl mx-auto mb-16">
+          <span className="nb-badge bg-amber text-xs py-1">Pricing</span>
+          <h1 className="mt-4 text-5xl font-black">
+            Pick a <span className="inline-block bg-main border-2 border-ink px-2 -rotate-1 shadow-[var(--shadow-nb)]">plan</span>
           </h1>
-          <p className="mt-5 text-lg text-slate-500 leading-relaxed">
-            Whether you're a patient seeking affordable diagnosis, a doctor running a clinic,
-            or a hospital managing multiple departments — we have the right plan for you.
+          <p className="mt-5 text-lg text-black/70">
+            For patients seeking an affordable second look, doctors running a clinic, or hospitals with many departments.
           </p>
-        </motion.div>
+        </div>
 
-        {/* Plan cards grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10 items-start max-w-6xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start max-w-6xl mx-auto">
           {plans.map((plan) => (
             <PlanCard key={plan.name} {...plan} />
           ))}
         </div>
 
-        {/* Bottom note */}
-        <motion.p
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ delay: 0.4 }}
-          className="text-center text-sm text-slate-400 mt-16"
-        >
-          All plans include SSL encryption, HIPAA-compliant storage, and 24/7 uptime monitoring.
-        </motion.p>
+        <p className="text-center text-sm font-semibold text-black/55 mt-16">
+          Prototype pricing for the hackathon demo. Encrypted transport, role-based access and a blockchain audit trail on every plan.
+        </p>
       </main>
 
       <Footer />

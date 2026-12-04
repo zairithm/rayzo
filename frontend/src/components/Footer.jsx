@@ -1,53 +1,63 @@
-import { Link } from "react-router-dom"
+import { Link } from 'react-router-dom'
+import { EcgLine, Logo } from './ui'
+import { DISCLAIMER_TEXT } from '../utils/constants'
+
+const COLUMNS = [
+  {
+    title: 'Product',
+    links: [
+      ['/product#how-it-works', 'How it works'],
+      ['/product#ai-analysis', 'AI analysis'],
+      ['/product#reports', 'Reports'],
+      ['/product#about', 'Team'],
+    ],
+  },
+  {
+    title: 'Access',
+    links: [
+      ['/register', 'Register'],
+      ['/login', 'Log in'],
+      ['/pricing', 'Pricing'],
+    ],
+  },
+  {
+    title: 'Platform',
+    links: [
+      ['/product', 'Overview'],
+      ['/product#how-it-works', 'Technology stack'],
+      ['/product#ai-analysis', 'Model details'],
+    ],
+  },
+]
 
 export default function Footer() {
   return (
-    <footer className="bg-white border-t border-slate-200 mt-24">
-      <div className="max-w-7xl mx-auto px-6 py-14 grid md:grid-cols-4 gap-10 text-sm text-slate-600">
-
-        {/* Brand */}
+    <footer className="mt-24 bg-white border-t-2 border-ink">
+      <div className="bg-ink">
+        <EcgLine color="#05e17a" height={34} />
+      </div>
+      <div className="max-w-7xl mx-auto px-6 py-12 grid md:grid-cols-4 gap-10 text-sm">
         <div>
-          <Link to="/" className="font-semibold text-slate-800 text-lg mb-3 block">
-            Rayzo
-          </Link>
-          <p>
-            AI-powered lung X-ray intelligence for faster, smarter medical diagnosis.
-          </p>
-          <p className="mt-4 text-xs text-slate-400">
-            © 2026 Rayzo. All rights reserved.
+          <Logo />
+          <p className="mt-4 text-black/70">
+            AI-assisted chest X-ray screening with doctor review and a blockchain audit trail.
           </p>
         </div>
-
-        {/* Product */}
-        <div>
-          <h4 className="font-semibold text-slate-800 mb-3">Product</h4>
-          <ul className="space-y-2">
-            <li><Link to="/product#how-it-works" className="hover:text-blue-600">How it works</Link></li>
-            <li><Link to="/product#ai-analysis" className="hover:text-blue-600">AI Analysis</Link></li>
-            <li><Link to="/product#reports" className="hover:text-blue-600">Reports</Link></li>
-            <li><Link to="/product#about" className="hover:text-blue-600">About Team</Link></li>
-          </ul>
-        </div>
-
-        {/* Access */}
-        <div>
-          <h4 className="font-semibold text-slate-800 mb-3">Access</h4>
-          <ul className="space-y-2">
-            <li><Link to="/register" className="hover:text-blue-600">Register</Link></li>
-            <li><Link to="/login" className="hover:text-blue-600">Login</Link></li>
-          </ul>
-        </div>
-
-        {/* Platform */}
-        <div>
-          <h4 className="font-semibold text-slate-800 mb-3">Platform</h4>
-          <ul className="space-y-2">
-            <li><Link to="/product" className="hover:text-blue-600">Product Overview</Link></li>
-            <li><Link to="/product#how-it-works" className="hover:text-blue-600">Technology Stack</Link></li>
-            <li><Link to="/product#ai-analysis" className="hover:text-blue-600">AI Model Details</Link></li>
-          </ul>
-        </div>
-
+        {COLUMNS.map((col) => (
+          <div key={col.title}>
+            <h4 className="nb-kicker mb-3">{col.title}</h4>
+            <ul className="space-y-2 font-semibold">
+              {col.links.map(([to, label]) => (
+                <li key={label}>
+                  <Link to={to} className="hover:underline underline-offset-4 decoration-2">{label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="border-t-2 border-ink px-6 py-4 text-xs font-semibold text-center bg-paper">
+        © 2026 Rayzo · Academic prototype · {DISCLAIMER_TEXT}
       </div>
     </footer>
   )

@@ -1,8 +1,30 @@
 @import "tailwindcss";
 
+/*
+ * Rayzo design system: neobrutalism (thick black outlines, hard offset shadows, flat bold colour)
+ * with a clinical touch: chart-paper background, red-cross accent, film-style X-ray frames.
+ */
 @theme {
   --font-sans: "DM Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+
+  --color-paper: #e6f0ff;        /* page background, light clinical blue */
+  --color-ink: #000000;          /* outlines, text, shadows */
+  --color-main: #5294ff;         /* primary blue */
+  --color-main-soft: #cfe0ff;
+  --color-cross: #ff4d50;        /* medical red */
+  --color-cross-soft: #ffd5d6;
+  --color-mint: #05e17a;         /* healthy / success */
+  --color-mint-soft: #c8f8df;
+  --color-amber: #facc00;        /* caution */
+  --color-amber-soft: #fff1b3;
+  --color-violet: #a78bfa;       /* reviewed */
+  --color-violet-soft: #e6dcff;
+
+  --radius-base: 6px;
+  --shadow-nb: 4px 4px 0 0 #000;
+  --shadow-nb-sm: 2px 2px 0 0 #000;
+  --shadow-nb-lg: 7px 7px 0 0 #000;
 }
 
 @layer base {
@@ -10,16 +32,122 @@
     scroll-behavior: smooth;
   }
   body {
-    @apply antialiased text-slate-800;
-    background-color: #F0F4F8;
+    @apply antialiased text-ink font-sans;
+    font-weight: 500;
+    background-color: var(--color-paper);
+    /* chart-paper grid, like ECG / radiology film sheets */
+    background-image:
+      linear-gradient(rgba(0, 0, 0, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.045) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  h1, h2, h3, h4 {
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: var(--color-amber);
+    color: #000;
   }
 }
 
-/* 3D perspective container for children */
-.perspective-3d {
-  perspective: 1000px;
+@layer components {
+  /* Surfaces */
+  .nb-card {
+    @apply bg-white border-2 border-ink rounded-base;
+    box-shadow: var(--shadow-nb);
+  }
+  .nb-card-flat {
+    @apply bg-white border-2 border-ink rounded-base;
+  }
+  .nb-hover {
+    @apply transition-all duration-150;
+  }
+  .nb-hover:hover {
+    transform: translate(4px, 4px);
+    box-shadow: none;
+  }
+
+  /* Buttons */
+  .nb-btn {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-base border-2 border-ink
+      text-sm font-bold text-ink bg-main cursor-pointer select-none transition-all duration-150;
+    box-shadow: var(--shadow-nb);
+  }
+  .nb-btn:hover {
+    transform: translate(4px, 4px);
+    box-shadow: none;
+  }
+  .nb-btn:active {
+    transform: translate(4px, 4px);
+    box-shadow: none;
+  }
+  .nb-btn:disabled {
+    @apply opacity-60 cursor-not-allowed;
+    transform: none;
+    box-shadow: var(--shadow-nb);
+  }
+  .nb-btn-red { @apply bg-cross; }
+  .nb-btn-mint { @apply bg-mint; }
+  .nb-btn-amber { @apply bg-amber; }
+  .nb-btn-white { @apply bg-white; }
+  .nb-btn-ink { @apply bg-ink text-white; }
+  .nb-btn-sm { @apply px-3 py-1.5 text-xs; box-shadow: var(--shadow-nb-sm); }
+  .nb-btn-sm:hover { transform: translate(2px, 2px); }
+  .nb-btn-lg { @apply px-7 py-3.5 text-base; }
+
+  /* Form controls */
+  .nb-input {
+    @apply w-full px-4 py-2.5 rounded-base border-2 border-ink bg-white text-ink text-sm font-medium
+      outline-none transition-all placeholder:text-black/40;
+  }
+  .nb-input:focus {
+    box-shadow: var(--shadow-nb-sm);
+    @apply bg-main-soft/30;
+  }
+  .nb-label {
+    @apply block text-xs font-bold uppercase tracking-wider text-ink mb-1.5;
+  }
+
+  /* Small tags */
+  .nb-badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-base border-2 border-ink
+      text-[11px] font-bold uppercase tracking-wider whitespace-nowrap;
+  }
+
+  /* Section header label, e.g. "PATIENT", "FINDINGS" */
+  .nb-kicker {
+    @apply inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em];
+  }
+
+  /* Dark radiology film frame for X-ray images */
+  .nb-film {
+    @apply relative bg-ink border-2 border-ink rounded-base overflow-hidden;
+    box-shadow: var(--shadow-nb);
+  }
+
+  .font-mono-id {
+    @apply font-mono text-xs tracking-tight;
+  }
 }
 
-.transform-3d {
-  transform-style: preserve-3d;
+@keyframes ecg-draw {
+  from { stroke-dashoffset: 600; }
+  to { stroke-dashoffset: 0; }
+}
+.ecg-animate path {
+  stroke-dasharray: 600;
+  animation: ecg-draw 2.4s linear infinite;
+}
+
+@keyframes scan-sweep {
+  0% { top: 0%; }
+  100% { top: 100%; }
+}
+.scan-line {
+  animation: scan-sweep 2.8s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ecg-animate path, .scan-line { animation: none; }
 }

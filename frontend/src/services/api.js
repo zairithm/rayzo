@@ -56,3 +56,28 @@ export const verifyDoctorReport = async (reportId) => {
 }
 
 export default api
+// Patients of the logged-in doctor, each with their latest report (or null), most urgent first.
+const PRIORITY_RANK = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 }
+export const triageRank = (p) => {
+  if (!p.report) return 9
+  const rank = PRIORITY_RANK[String(p.report.aiResult?.priority || '').toUpperCase()]
+  return rank ?? 5
+}
+
+export const getDoctorQueue = async () => {
+  const patients = await getDoctorMyPatients()
+  const withReports = await Promise.all(
+    (patients || []).map(async (p) => {
+      try {
+        return { ...p, report: await getDoctorPatientReport(p.id) }
+      } catch {
+        return { ...p, report: null }
+      }
+    }),
+  )
+  return withReports.sort(
+    (a, b) =>
+      triageRank(a) - triageRank(b) ||
+      (b.report?.aiResult?.triageScore ?? -9) - (a.report?.aiResult?.triageScore ?? -9),
+  )
+}

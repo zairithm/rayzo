@@ -1,215 +1,196 @@
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Stethoscope, ScanSearch, FileCheck, Shield } from 'lucide-react'
-import { ROUTES, COLORS } from '../utils/constants'
-import { fadeInUp, stagger, float3D, button3D, card3D } from '../animations/motionVariants'
-import Footer from "../components/Footer"
-import NavbarProButton from '../components/NavbarProButton'
+import {
+  ArrowRight,
+  Upload,
+  ScanSearch,
+  Stethoscope,
+  ShieldCheck,
+  Flame,
+  ListOrdered,
+  FileText,
+  UserRound,
+} from 'lucide-react'
+import { ROUTES } from '../utils/constants'
+import { fadeInUp, stagger } from '../animations/motionVariants'
+import Footer from '../components/Footer'
+import PublicHeader from '../components/PublicHeader'
+import { EcgLine, IconTile } from '../components/ui'
+
+const STEPS = [
+  { icon: Upload, color: 'bg-main', title: 'Upload', text: 'Patient or doctor uploads a chest X-ray (JPEG / PNG).' },
+  { icon: ScanSearch, color: 'bg-amber', title: 'AI screening', text: 'DenseNet-121 scores 4 findings and draws a Grad-CAM heatmap.' },
+  { icon: Stethoscope, color: 'bg-mint', title: 'Doctor review', text: 'Cases are triaged by priority; the doctor adds diagnosis and notes.' },
+  { icon: ShieldCheck, color: 'bg-cross', title: 'Blockchain proof', text: 'The report hash is anchored on Solana, so tampering is detectable.' },
+]
+
+const FEATURES = [
+  { icon: ScanSearch, title: '4-label screening', text: 'Atelectasis, Effusion, Pneumonia, No Finding — each with its own probability.' },
+  { icon: Flame, title: 'Explainable', text: 'Grad-CAM heatmap, lung segmentation and rib-edge overlays show where the model looked.' },
+  { icon: ListOrdered, title: 'Triage queue', text: 'LOW → HIGH priority from the AI scores, so urgent cases are seen first.' },
+  { icon: FileText, title: 'Clinician note', text: 'A short radiology-style AI note to support — never replace — the doctor.' },
+]
 
 export default function Landing() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/40 to-red-50/20">
-      {/* Animated gradient overlays – blue & red medical theme */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <motion.div
-          className="absolute -top-1/2 -right-1/2 w-full h-full rounded-full opacity-25"
-          style={{
-            background: `radial-gradient(circle, ${COLORS.primaryLight}44 0%, transparent 70%)`,
-          }}
-          animate={{ x: [0, 20, 0], y: [0, -10, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        <motion.div
-          className="absolute -bottom-1/2 -left-1/2 w-full h-full rounded-full opacity-20"
-          style={{
-            background: `radial-gradient(circle, ${COLORS.accent}33 0%, transparent 70%)`,
-          }}
-          animate={{ x: [0, -15, 0], y: [0, 15, 0] }}
-          transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      </div>
+    <div className="min-h-screen flex flex-col">
+      <PublicHeader />
 
-      <header className="relative z-10 border-b border-slate-200/60 bg-white/80 backdrop-blur">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link to={ROUTES.home} className="flex items-center gap-2">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center"
-                style={{ backgroundColor: COLORS.primary }}
-              >
-                <Stethoscope className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-semibold text-slate-800 text-lg">Rayzo</span>
-            </Link>
-            <div className="flex items-center gap-4">
-              <NavbarProButton />
-              <Link
-                to={ROUTES.login}
-                className="text-sm font-medium text-slate-600 hover:text-slate-900"
-              >
-                Log in
-              </Link>
-              <motion.div variants={button3D} initial="rest" whileHover="hover" whileTap="tap">
-                <Link
-                  to={ROUTES.register}
-                  className="inline-block px-4 py-2 rounded-lg text-sm font-medium text-white"
-                  style={{ backgroundColor: COLORS.accent }}
-                >
-                  Get started
-                </Link>
-              </motion.div>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-28">
-
-        {/* ================= HERO SECTION ================= */}
-        <section className="grid lg:grid-cols-2 gap-20 items-center">
-
-          {/* LEFT VISUAL (BIGGER NOW) */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.7 }}
-            className="relative flex justify-center order-1 lg:order-1 px-4 sm:px-0"
-          >
-            <div className="relative w-full max-w-md sm:max-w-lg h-[420px] sm:h-[480px] rounded-3xl bg-white/70 backdrop-blur-xl shadow-2xl flex items-center justify-center">
-
-              {/* Bigger Lung Image */}
-             <img
-  src="/lungs.png"
-
-  alt="Rayzo lung X-ray analysis"
-  className="w-full max-w-xs sm:max-w-sm opacity-95"
-/>
-
-              {/* Disease Indicators */}
-              <div className="absolute top-8 left-8 bg-white shadow-lg px-5 py-3 rounded-xl text-sm">
-                Pneumonia
-                <div className="font-semibold text-blue-600">87% Confidence</div>
-              </div>
-
-              <div className="absolute bottom-10 right-8 bg-white shadow-lg px-5 py-3 rounded-xl text-sm">
-                Effusion
-                <div className="font-semibold text-red-500">42% Confidence</div>
-              </div>
-
-              <div className="absolute bottom-16 left-10 bg-white shadow-lg px-5 py-3 rounded-xl text-sm">
-                Atelectasis
-                <div className="font-semibold text-purple-600">65% Confidence</div>
-              </div>
-
-            </div>
-          </motion.div>
-
-          {/* RIGHT TEXT CONTENT */}
-          <motion.div
-            variants={stagger}
-            initial="initial"
-            animate="animate"
-            className="max-w-xl order-2 lg:order-2"
-          >
-            <motion.h1
-              variants={fadeInUp}
-              className="text-5xl lg:text-6xl font-bold text-slate-900 leading-tight"
-            >
-              AI-Powered Lung
-              <span className="block" style={{ color: COLORS.primary }}>
-                X-Ray Intelligence
-              </span>
+      <main className="flex-1">
+        {/* HERO */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 lg:pt-20 pb-16 grid lg:grid-cols-[1.05fr_1fr] gap-14 items-center">
+          <motion.div variants={stagger} initial="initial" animate="animate">
+            <motion.span variants={fadeInUp} className="nb-badge bg-white text-xs py-1">
+              <span className="w-2 h-2 rounded-full bg-cross animate-pulse" /> AI chest X-ray screening
+            </motion.span>
+            <motion.h1 variants={fadeInUp} className="mt-5 text-5xl sm:text-6xl font-black leading-[1.02]">
+              Read lung X-rays{' '}
+              <span className="inline-block bg-main border-2 border-ink px-2 -rotate-1 shadow-[var(--shadow-nb)]">faster</span>
+              <br />
+              with a doctor{' '}
+              <span className="inline-block bg-mint border-2 border-ink px-2 rotate-1 shadow-[var(--shadow-nb)]">in the loop</span>
             </motion.h1>
-
-            <motion.p
-              variants={fadeInUp}
-              className="mt-6 text-lg text-slate-600"
-            >
-              Detect pneumonia and other lung diseases instantly
-              with AI-generated confidence scoring and structured medical reports.
-              Built for both doctors and patients.
+            <motion.p variants={fadeInUp} className="mt-7 text-lg text-black/75 max-w-xl">
+              Rayzo screens chest X-rays for pneumonia, effusion and atelectasis, explains what it saw,
+              ranks cases by urgency for the doctor, and seals every report on the blockchain.
             </motion.p>
-
-            <motion.div variants={fadeInUp} className="mt-10 flex flex-col sm:flex-row gap-4 sm:items-center">
-              <motion.div variants={button3D} initial="rest" whileHover="hover" whileTap="tap">
-                <Link
-                  to={ROUTES.register}
-                  className="w-full sm:w-auto inline-flex items-center justify-center px-7 py-4 rounded-xl text-white font-semibold shadow-lg text-sm sm:text-base"
-                  style={{ backgroundColor: COLORS.accent }}
-                  aria-label="Start analyzing X-ray images with Rayzo"
-                >
-                  Start Analyzing
-                </Link>
-              </motion.div>
-
-              <Link
-                to={ROUTES.login}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-7 py-4 rounded-xl border border-slate-300 font-semibold hover:bg-slate-100 transition text-sm sm:text-base"
-              >
-                Log in
+            <motion.div variants={fadeInUp} className="mt-9 flex flex-col sm:flex-row gap-4">
+              <Link to={ROUTES.register} className="nb-btn nb-btn-red nb-btn-lg">
+                Start screening <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
               </Link>
+              <Link to={ROUTES.login} className="nb-btn nb-btn-white nb-btn-lg">I already have an account</Link>
             </motion.div>
           </motion.div>
 
+          {/* X-ray film card */}
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.15 }}
+            className="relative mx-auto w-full max-w-xl"
+          >
+            <div className="nb-card overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2 border-b-2 border-ink bg-ink text-white">
+                <span className="font-mono text-xs">PA CHEST · SAMPLE</span>
+                <span className="flex gap-1.5">
+                  <span className="w-3 h-3 rounded-full bg-cross border border-white/50" />
+                  <span className="w-3 h-3 rounded-full bg-amber border border-white/50" />
+                  <span className="w-3 h-3 rounded-full bg-mint border border-white/50" />
+                </span>
+              </div>
+              <div className="relative bg-ink">
+                <img src="/lungs.png" alt="Illustration of human lungs" className="w-full aspect-[3/2] object-cover opacity-95" />
+                <div className="scan-line absolute inset-x-0 h-0.5 bg-mint shadow-[0_0_12px_2px_#05e17a]" />
+              </div>
+              <div className="grid grid-cols-3 border-t-2 border-ink text-center">
+                {[
+                  ['Pneumonia', '0.87', 'bg-cross'],
+                  ['Effusion', '0.42', 'bg-amber'],
+                  ['Atelectasis', '0.18', 'bg-mint'],
+                ].map(([label, p, color], i) => (
+                  <div key={label} className={`px-2 py-3 ${i < 2 ? 'border-r-2 border-ink' : ''}`}>
+                    <p className="text-[11px] font-bold uppercase tracking-wider">{label}</p>
+                    <div className="mt-1.5 h-3 border-2 border-ink rounded-sm bg-white overflow-hidden">
+                      <div className={`h-full ${color}`} style={{ width: `${Number(p) * 100}%` }} />
+                    </div>
+                    <p className="mt-1 font-mono text-sm font-bold">{p}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <span className="absolute -top-4 -right-3 nb-badge bg-amber text-xs py-1 rotate-3 shadow-[var(--shadow-nb-sm)]">
+              Priority: HIGH
+            </span>
+            <span className="absolute -bottom-4 -left-3 nb-badge bg-mint text-xs py-1 -rotate-2 shadow-[var(--shadow-nb-sm)]">
+              <ShieldCheck className="w-3.5 h-3.5" /> Hash on Solana
+            </span>
+          </motion.div>
         </section>
 
-        {/* ================= ROLE SECTION ================= */}
-        <section className="mt-32">
-          <h2 className="text-3xl font-bold text-center mb-14 text-slate-900">
-            Built for Doctors & Patients
-          </h2>
+        <div className="border-y-2 border-ink bg-white">
+          <EcgLine height={44} />
+        </div>
 
-          <div className="grid md:grid-cols-2 gap-10 max-w-5xl mx-auto">
-
-            {/* Doctor */}
-            <motion.div
-              variants={card3D}
-              initial="rest"
-              whileHover="hover"
-              className="p-8 rounded-3xl border border-slate-200 shadow-sm"
-              style={{ backgroundColor: COLORS.surfaceCard }}
-            >
-              <h3 className="text-xl font-semibold mb-4 text-slate-800">
-                👨‍⚕️ Doctor Dashboard
-              </h3>
-              <ul className="text-slate-600 space-y-2 text-sm">
-                <li>• Upload and analyze chest X-rays</li>
-                <li>• View AI confidence scoring</li>
-                <li>• Access full patient history</li>
-                <li>• Generate structured diagnostic reports</li>
-              </ul>
-            </motion.div>
-
-            {/* Patient */}
-            <motion.div
-              variants={card3D}
-              initial="rest"
-              whileHover="hover"
-              className="p-8 rounded-3xl border border-slate-200 shadow-sm"
-              style={{ backgroundColor: COLORS.surfaceCard }}
-            >
-              <h3 className="text-xl font-semibold mb-4 text-slate-800">
-                👩‍⚕️ Patient Portal
-              </h3>
-              <ul className="text-slate-600 space-y-2 text-sm">
-                <li>• View personal lung scan reports</li>
-                <li>• Track historical analysis</li>
-                <li>• Download AI results securely</li>
-                <li>• Monitor lung health trends</li>
-              </ul>
-            </motion.div>
-
+        {/* HOW IT WORKS */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+          <span className="nb-kicker"><span className="w-2.5 h-2.5 bg-cross border-2 border-ink" /> Workflow</span>
+          <h2 className="mt-2 text-4xl font-black">From scan to signed report</h2>
+          <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {STEPS.map(({ icon, color, title, text }, i) => (
+              <div key={title} className="nb-card p-5 relative">
+                <span className="absolute top-3 right-4 font-mono text-3xl font-bold text-black/15">0{i + 1}</span>
+                <IconTile icon={icon} color={color} />
+                <h3 className="mt-4 text-lg">{title}</h3>
+                <p className="mt-1 text-sm text-black/70">{text}</p>
+              </div>
+            ))}
           </div>
         </section>
 
+        {/* FEATURES */}
+        <section className="bg-main border-y-2 border-ink">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 grid lg:grid-cols-[1fr_1.4fr] gap-12 items-start">
+            <div>
+              <span className="nb-kicker"><span className="w-2.5 h-2.5 bg-white border-2 border-ink" /> The model</span>
+              <h2 className="mt-2 text-4xl font-black">Not a black box</h2>
+              <p className="mt-4 text-black/80 max-w-md">
+                Every result comes with a confidence level, an uncertainty flag and visual evidence —
+                so the radiologist can agree, disagree, or ask for another scan.
+              </p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-5">
+              {FEATURES.map(({ icon: Icon, title, text }) => (
+                <div key={title} className="nb-card p-5">
+                  <Icon className="w-6 h-6" strokeWidth={2.5} />
+                  <h3 className="mt-3 text-base">{title}</h3>
+                  <p className="mt-1 text-sm text-black/70">{text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ROLES */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+          <h2 className="text-4xl font-black text-center">Built for both sides of the clinic</h2>
+          <div className="mt-12 grid md:grid-cols-2 gap-8">
+            <div className="nb-card overflow-hidden">
+              <div className="flex items-center gap-3 px-6 py-4 bg-mint border-b-2 border-ink">
+                <Stethoscope className="w-6 h-6" strokeWidth={2.5} />
+                <h3 className="text-xl">For doctors</h3>
+              </div>
+              <ul className="p-6 space-y-3 text-sm font-semibold">
+                {['Patient queue sorted by AI severity', 'Upload X-rays on a patient’s behalf', 'Heatmaps, probabilities and AI note side by side', 'Write diagnosis and mark reports reviewed'].map((t) => (
+                  <li key={t} className="flex gap-3"><span className="mt-1 w-3 h-3 bg-mint border-2 border-ink shrink-0" />{t}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="nb-card overflow-hidden">
+              <div className="flex items-center gap-3 px-6 py-4 bg-main-soft border-b-2 border-ink">
+                <UserRound className="w-6 h-6" strokeWidth={2.5} />
+                <h3 className="text-xl">For patients</h3>
+              </div>
+              <ul className="p-6 space-y-3 text-sm font-semibold">
+                {['Choose your doctor and upload your scan', 'See the AI result in plain terms', 'Read your doctor’s diagnosis and notes', 'Verify the report was never altered'].map((t) => (
+                  <li key={t} className="flex gap-3"><span className="mt-1 w-3 h-3 bg-main border-2 border-ink shrink-0" />{t}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-16 nb-card bg-amber p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div>
+              <h3 className="text-2xl">Ready to screen your first X-ray?</h3>
+              <p className="mt-1 text-sm font-semibold">Create a free account as a patient or a doctor.</p>
+            </div>
+            <Link to={ROUTES.register} className="nb-btn nb-btn-ink nb-btn-lg">
+              Create account <ArrowRight className="w-5 h-5" />
+            </Link>
+          </div>
+        </section>
       </main>
 
-      {/* Footer */}
-      <>
-        {/* your landing content */}
-
-        <Footer />
-      </>
+      <Footer />
     </div>
   )
 }

@@ -1,73 +1,108 @@
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ClipboardList, User } from 'lucide-react'
-import { ROUTES, COLORS } from '../utils/constants'
-import { fadeInUp, stagger, card3D } from '../animations/motionVariants'
+import { AlertOctagon, ArrowRight, ClipboardList, Hourglass, ImageOff, Users } from 'lucide-react'
+import { ROUTES } from '../utils/constants'
+import { fadeInUp, stagger } from '../animations/motionVariants'
+import { getDoctorQueue } from '../services/api'
+import { PriorityBadge } from '../components/ReportParts'
+import { EcgLine, PageHeader } from '../components/ui'
+
+function Stat({ icon: Icon, label, value, tone }) {
+  return (
+    <div className={`nb-card p-4 ${tone}`}>
+      <div className="flex items-center justify-between">
+        <p className="nb-kicker">{label}</p>
+        <Icon className="w-5 h-5" strokeWidth={2.5} />
+      </div>
+      <p className="mt-2 text-4xl font-black font-mono">{value ?? '–'}</p>
+    </div>
+  )
+}
 
 export default function DoctorDashboard() {
   const navigate = useNavigate()
   const fullName = localStorage.getItem('fullName') || 'Doctor'
+  const displayName = /^dr\.?\s/i.test(fullName) ? fullName : `Dr. ${fullName}`
+  const [queue, setQueue] = useState(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getDoctorQueue()
+      .then((q) => !cancelled && setQueue(q))
+      .catch(() => !cancelled && setFailed(true))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const withReport = (queue || []).filter((p) => p.report)
+  const toReview = withReport.filter((p) => p.report.status !== 'REVIEWED')
+  const urgent = withReport.filter((p) => ['HIGH', 'CRITICAL'].includes(String(p.report.aiResult?.priority).toUpperCase()))
+  const noXray = (queue || []).filter((p) => !p.report)
+  const next = toReview.slice(0, 4)
 
   return (
-    <div className="p-6 lg:p-8 max-w-5xl mx-auto">
-      <motion.div
-        variants={stagger}
-        initial="initial"
-        animate="animate"
-        className="space-y-8"
-      >
-        <motion.div variants={fadeInUp} className="grid lg:grid-cols-2 gap-8 items-start">
-          {/* LEFT */}
-          <div className="space-y-4">
-            <h1 className="text-2xl lg:text-3xl font-bold text-slate-800">
-              Welcome, {fullName}
-            </h1>
-            <p className="text-slate-600 leading-relaxed">
-              Review patient submissions sorted by AI severity.
-              Prioritize high-risk cases and provide expert analysis.
-            </p>
-          </div>
-
-          {/* RIGHT */}
-          <div className="space-y-4">
-            <motion.button
-              variants={card3D}
-              initial="rest"
-              whileHover="hover"
-              whileTap="tap"
-              onClick={() => navigate(ROUTES.doctorRequests)}
-              className="w-full p-8 rounded-2xl border-2 border-dashed border-slate-200 bg-white/80 backdrop-blur shadow-lg hover:shadow-xl transition-all flex flex-col items-center justify-center gap-4 perspective-3d transform-3d"
-              style={{ minHeight: '140px' }}
-            >
-              <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center"
-                style={{ backgroundColor: '#EFF6FF' }}
-              >
-                <ClipboardList className="w-8 h-8" style={{ color: COLORS.primary }} />
-              </div>
-              <span className="text-xl font-semibold text-slate-800">
-                View Requests
-              </span>
-            </motion.button>
-
-            <motion.button
-              variants={fadeInUp}
-              onClick={() => navigate(ROUTES.doctorProfile)}
-              className="w-full flex items-center gap-4 p-4 rounded-2xl bg-white/80 backdrop-blur border border-slate-200 shadow-lg hover:shadow-xl hover:border-slate-300 transition-all"
-            >
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                style={{ backgroundColor: '#EFF6FF' }}
-              >
-                <User className="w-6 h-6" style={{ color: COLORS.primary }} />
-              </div>
-              <div className="text-left">
-                <p className="font-semibold text-slate-800">View Profile</p>
-                <p className="text-sm text-slate-500">Manage your professional info</p>
-              </div>
-            </motion.button>
-          </div>
+    <div className="p-5 sm:p-8 max-w-6xl mx-auto">
+      <motion.div variants={stagger} initial="initial" animate="animate" className="space-y-8">
+        <motion.div variants={fadeInUp}>
+          <PageHeader
+            kicker="Clinician dashboard"
+            title={`Good to see you, ${displayName}`}
+            subtitle="Your patients’ X-rays, ranked by AI priority. Review the urgent ones first."
+            right={
+              <Link to={ROUTES.doctorRequests} className="nb-btn nb-btn-red">
+                Open triage queue <ArrowRight className="w-4 h-4" />
+              </Link>
+            }
+          />
         </motion.div>
+
+        <motion.div variants={fadeInUp} className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Stat icon={Users} label="Patients" value={queue?.length} tone="bg-white" />
+          <Stat icon={Hourglass} label="To review" value={queue && toReview.length} tone="bg-amber-soft" />
+          <Stat icon={AlertOctagon} label="High / critical" value={queue && urgent.length} tone="bg-cross-soft" />
+          <Stat icon={ImageOff} label="No X-ray yet" value={queue && noXray.length} tone="bg-main-soft" />
+        </motion.div>
+
+        <motion.section variants={fadeInUp} className="nb-card overflow-hidden">
+          <div className="flex items-center justify-between px-6 py-3 bg-ink text-white">
+            <h2 className="text-lg flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Next up</h2>
+            <span className="font-mono text-xs">{toReview.length} waiting</span>
+          </div>
+          {failed ? (
+            <p className="p-6 text-sm font-semibold">Couldn’t load your patients. Try the triage queue.</p>
+          ) : !queue ? (
+            <div className="p-6"><EcgLine height={32} /></div>
+          ) : next.length === 0 ? (
+            <p className="p-6 text-sm font-semibold text-black/65">All caught up — no reports are waiting for your review.</p>
+          ) : (
+            <ul className="divide-y-2 divide-ink">
+              {next.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/doctor/report/${p.id}`)}
+                    className="w-full flex items-center gap-4 px-6 py-4 text-left hover:bg-paper transition-colors"
+                  >
+                    <span className="w-10 h-10 shrink-0 rounded-full bg-main-soft border-2 border-ink flex items-center justify-center font-black">
+                      {(p.fullName || '?').charAt(0).toUpperCase()}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-black truncate">{p.fullName}</span>
+                      <span className="block text-xs text-black/60 truncate">
+                        {(p.report.aiResult?.detectedDiseases || []).join(', ') || 'No finding above threshold'}
+                      </span>
+                    </span>
+                    <PriorityBadge priority={p.report.aiResult?.priority} />
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </motion.section>
       </motion.div>
     </div>
   )

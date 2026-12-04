@@ -1,140 +1,112 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import {
-  getDoctorMyPatients,
-  getDoctorPatientReport,
-  uploadDoctorXray,
-} from '../services/api'
+import { ChevronRight, ImageUp, RefreshCw, Search } from 'lucide-react'
+import { getDoctorQueue, uploadDoctorXray } from '../services/api'
 import SeverityBadge from '../components/SeverityBadge'
 import StatusBadge from '../components/StatusBadge'
 import XrayUploadModal from '../components/XrayUploadModal'
+import { PriorityBadge, formatDateTime } from '../components/ReportParts'
 import { fadeInUp, stagger } from '../animations/motionVariants'
+import { Alert, PageHeader, PageLoader, Spinner } from '../components/ui'
 
-function getSeverityPillClasses() {
-  return 'inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3 py-1 text-xs font-semibold border border-slate-200'
+const STRIPE = {
+  CRITICAL: 'bg-cross',
+  HIGH: 'bg-cross-soft',
+  MEDIUM: 'bg-amber',
+  LOW: 'bg-mint',
 }
 
-function PatientCard({ patient, onViewReport, onUploadClick }) {
-  const hasReport = !!patient.report
-  const severityLabel = patient.report?.severity
-  const status = patient.report?.status
+function PatientRow({ patient, onOpen, onUpload }) {
+  const report = patient.report
+  const priority = String(report?.aiResult?.priority || '').toUpperCase()
 
   return (
-    <motion.div
-      variants={fadeInUp}
-      className="w-full rounded-2xl border border-slate-200 bg-white/80 backdrop-blur shadow-lg hover:shadow-xl hover:border-slate-300 transition-all p-4 flex flex-col gap-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <span className="font-semibold text-slate-800">
-            {patient.fullName || patient.name}
+    <motion.li variants={fadeInUp} className="nb-card flex overflow-hidden">
+      <span className={`w-3 shrink-0 border-r-2 border-ink ${report ? STRIPE[priority] || 'bg-white' : 'bg-paper'}`} aria-hidden="true" />
+      <div className="flex-1 min-w-0 flex flex-col md:flex-row md:items-center gap-4 p-4">
+        <div className="flex items-center gap-3 min-w-0 md:w-64">
+          <span className="w-11 h-11 shrink-0 rounded-full bg-main-soft border-2 border-ink flex items-center justify-center font-black">
+            {(patient.fullName || '?').trim().charAt(0).toUpperCase()}
           </span>
-          <div className="flex flex-wrap gap-3 text-sm text-slate-500">
-            {patient.age != null && <span>Age: {patient.age}</span>}
-            {patient.gender && <span>Gender: {patient.gender}</span>}
-            {patient.bloodGroup && <span>Blood Group: {patient.bloodGroup}</span>}
-            {patient.phone && <span>Phone: {patient.phone}</span>}
+          <div className="min-w-0">
+            <p className="font-black truncate">{patient.fullName || patient.name}</p>
+            <p className="text-xs font-semibold text-black/60">
+              {[patient.age != null && `${patient.age} y`, patient.gender, patient.bloodGroup].filter(Boolean).join(' · ')}
+            </p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2 min-w-[160px]">
-          {hasReport ? (
-            <div className="flex flex-col items-end gap-2">
-              <SeverityBadge severity={severityLabel} />
-              <StatusBadge status={status || 'PENDING'} />
-            </div>
+
+        <div className="flex-1 flex flex-wrap items-center gap-2">
+          {report ? (
+            <>
+              <PriorityBadge priority={priority} />
+              <SeverityBadge severity={report.severity} showLabel={false} />
+              <StatusBadge status={report.status} showLabel={false} />
+              {(report.aiResult?.detectedDiseases || []).map((d) => (
+                <span key={d} className="nb-badge bg-white normal-case tracking-normal">{d}</span>
+              ))}
+            </>
           ) : (
-            <div className="flex flex-col items-end gap-2">
-              <span className={getSeverityPillClasses()}>
-                <span className="w-2 h-2 rounded-full bg-slate-400 mr-1.5" />
-                X-ray not uploaded
-              </span>
-              <StatusBadge status="PENDING" />
-            </div>
+            <span className="nb-badge bg-paper">No X-ray yet</span>
           )}
         </div>
-      </div>
 
-      <div className="flex flex-wrap gap-2 justify-end">
-        <button
-          type="button"
-          onClick={() => onViewReport(patient.id)}
-          className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors"
-        >
-          View report
-        </button>
-        {!hasReport && (
-          <button
-            type="button"
-            onClick={() => onUploadClick(patient)}
-            className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 border border-slate-200 bg-slate-50 hover:bg-slate-100 transition-colors"
-          >
-            Upload X-ray
+        <div className="flex items-center gap-2 md:justify-end">
+          {report && <span className="hidden xl:block text-xs font-semibold text-black/55 mr-2">{formatDateTime(report.uploadedAt)}</span>}
+          {!report && (
+            <button type="button" onClick={() => onUpload(patient)} className="nb-btn nb-btn-white nb-btn-sm">
+              <ImageUp className="w-3.5 h-3.5" /> Upload X-ray
+            </button>
+          )}
+          <button type="button" onClick={() => onOpen(patient.id)} className="nb-btn nb-btn-sm">
+            Open case <ChevronRight className="w-3.5 h-3.5" />
           </button>
-        )}
+        </div>
       </div>
-    </motion.div>
+    </motion.li>
   )
 }
+
+const FILTERS = [
+  ['all', 'All'],
+  ['todo', 'Needs review'],
+  ['urgent', 'High / critical'],
+  ['noxray', 'No X-ray'],
+]
 
 export default function DoctorRequests() {
   const navigate = useNavigate()
   const [patients, setPatients] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [uploadingPatient, setUploadingPatient] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [toast, setToast] = useState(null)
+  const [filter, setFilter] = useState('all')
+  const [query, setQuery] = useState('')
 
   const showToast = (type, message) => {
     setToast({ type, message })
-    window.clearTimeout(showToast._timeoutId)
-    showToast._timeoutId = window.setTimeout(() => {
-      setToast(null)
-    }, 3500)
+    window.clearTimeout(showToast._t)
+    showToast._t = window.setTimeout(() => setToast(null), 4000)
   }
 
   const loadPatients = async () => {
-    setLoading(true)
     setError('')
     try {
-      const basePatients = await getDoctorMyPatients()
-
-      const patientsWithReports = await Promise.all(
-        (basePatients || []).map(async (p) => {
-          try {
-            const report = await getDoctorPatientReport(p.id)
-            return { ...p, report }
-          } catch (err) {
-            if (err?.response?.status === 404) {
-              return { ...p, report: null }
-            }
-            return { ...p, report: null, reportError: true }
-          }
-        }),
-      )
-
-      setPatients(patientsWithReports)
+      setPatients(await getDoctorQueue())
     } catch (err) {
-      setError(
-        err?.response?.data?.message || 'Failed to load patients. Please try again.',
-      )
+      setError(err?.response?.data?.message || 'Failed to load patients. Please try again.')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }
 
   useEffect(() => {
-    let cancelled = false
-    loadPatients().catch(() => {
-      if (!cancelled) {
-        setError('Failed to load patients. Please try again.')
-        setLoading(false)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
+    loadPatients()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -143,74 +115,106 @@ export default function DoctorRequests() {
     setUploading(true)
     try {
       await uploadDoctorXray(uploadingPatient.id, file)
-      showToast('success', 'X-ray uploaded successfully. Report is being generated.')
+      showToast('success', `X-ray analysed for ${uploadingPatient.fullName}. Report saved.`)
       setUploadingPatient(null)
       await loadPatients()
     } catch (err) {
-      showToast(
-        'error',
-        err?.response?.data?.message || 'Failed to upload X-ray. Please try again.',
-      )
+      const d = err?.response?.data
+      showToast('error', (typeof d === 'string' && d) || d?.message || 'Failed to upload X-ray. Please try again.')
     } finally {
       setUploading(false)
     }
   }
 
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return patients.filter((p) => {
+      if (q && !(p.fullName || '').toLowerCase().includes(q)) return false
+      const pr = String(p.report?.aiResult?.priority || '').toUpperCase()
+      if (filter === 'todo') return p.report && p.report.status !== 'REVIEWED'
+      if (filter === 'urgent') return pr === 'HIGH' || pr === 'CRITICAL'
+      if (filter === 'noxray') return !p.report
+      return true
+    })
+  }, [patients, filter, query])
+
   return (
-    <div className="p-6 lg:p-8 max-w-5xl mx-auto">
+    <div className="p-5 sm:p-8 max-w-6xl mx-auto">
       {toast && (
-        <div className="fixed inset-x-0 top-20 z-40 flex justify-center pointer-events-none">
-          <div
-            className={`pointer-events-auto rounded-full px-4 py-2 text-xs font-medium shadow-lg border ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-red-50 text-red-700 border-red-200'
-            }`}
-          >
-            {toast.message}
-          </div>
+        <div className="fixed inset-x-0 top-20 z-[60] flex justify-center pointer-events-none px-4">
+          <Alert type={toast.type} className="pointer-events-auto max-w-md">{toast.message}</Alert>
         </div>
       )}
 
-      <motion.div
-        variants={stagger}
-        initial="initial"
-        animate="animate"
-        className="space-y-8"
-      >
+      <motion.div variants={stagger} initial="initial" animate="animate" className="space-y-6">
         <motion.div variants={fadeInUp}>
-          <h1 className="text-2xl font-bold text-slate-800">Patient Requests</h1>
-          <p className="text-slate-500 mt-1">
-            Assigned patients, sorted by AI severity. Patients without X-ray appear last.
-          </p>
+          <PageHeader
+            kicker="Triage queue"
+            title="My patients"
+            subtitle="Sorted by AI priority — most urgent first. Patients without an X-ray are listed last."
+            right={
+              <button
+                type="button"
+                onClick={() => { setRefreshing(true); loadPatients() }}
+                className="nb-btn nb-btn-white nb-btn-sm"
+                disabled={refreshing}
+              >
+                {refreshing ? <Spinner className="w-3.5 h-3.5" /> : <RefreshCw className="w-3.5 h-3.5" />} Refresh
+              </button>
+            }
+          />
+        </motion.div>
+
+        <motion.div variants={fadeInUp} className="flex flex-col md:flex-row md:items-center gap-3">
+          <div className="flex flex-wrap gap-2">
+            {FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilter(key)}
+                aria-pressed={filter === key}
+                className={`px-3 py-1.5 rounded-base border-2 border-ink text-xs font-bold transition-all ${
+                  filter === key ? 'bg-ink text-white' : 'bg-white hover:bg-paper'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="relative md:ml-auto md:w-64">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search patient"
+              className="nb-input pl-9 py-2"
+              aria-label="Search patients by name"
+            />
+          </label>
         </motion.div>
 
         {loading ? (
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="flex flex-col items-center gap-3">
-              <div className="w-10 h-10 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin" />
-              <p className="text-slate-500">Loading patients...</p>
-            </div>
-          </div>
+          <PageLoader label="Loading patients" />
         ) : error ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
-            <p className="font-medium">{error}</p>
-          </div>
+          <Alert type="error">{error}</Alert>
         ) : patients.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white/80 backdrop-blur p-12 text-center">
-            <p className="text-slate-500">No patient requests yet.</p>
+          <div className="nb-card p-10 text-center">
+            <h2 className="text-xl">No patients yet</h2>
+            <p className="mt-2 text-sm text-black/65">Patients appear here once they choose you as their doctor.</p>
           </div>
+        ) : visible.length === 0 ? (
+          <div className="nb-card-flat p-8 text-center text-sm font-semibold text-black/60">No patients match this filter.</div>
         ) : (
-          <div className="space-y-4">
-            {patients.map((p) => (
-              <PatientCard
+          <motion.ul variants={stagger} initial="initial" animate="animate" className="space-y-3">
+            {visible.map((p) => (
+              <PatientRow
                 key={p.id}
                 patient={p}
-                onViewReport={(id) => navigate(`/doctor/report/${id}`)}
-                onUploadClick={setUploadingPatient}
+                onOpen={(id) => navigate(`/doctor/report/${id}`)}
+                onUpload={setUploadingPatient}
               />
             ))}
-          </div>
+          </motion.ul>
         )}
       </motion.div>
 

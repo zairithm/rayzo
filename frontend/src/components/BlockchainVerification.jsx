@@ -4,15 +4,13 @@ import { ShieldCheck, Copy, CheckCircle, Loader2, Link } from 'lucide-react'
 
 const formatTimestamp = (value) => {
   if (!value) return '—'
-  // If it's a unix timestamp (number or numeric string)
   const num = Number(value)
   if (!Number.isNaN(num) && num > 1_000_000_000) {
     const ms = num > 1e12 ? num : num * 1000
     return new Date(ms).toLocaleString()
   }
   const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return String(value)
-  return d.toLocaleString()
+  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString()
 }
 
 const truncateHash = (hash) => {
@@ -44,164 +42,110 @@ export default function BlockchainVerification({
         setFailure(result?.message || 'Report could not be verified against the blockchain.')
       }
     } catch (err) {
-      setFailure(
-        err?.response?.data?.message || err?.message || 'Verification request failed.'
-      )
+      setFailure(err?.response?.data?.message || err?.message || 'Verification request failed.')
     } finally {
       setVerifying(false)
     }
   }
 
   const explorerUrl = transactionHash
-    ? `https://explorer.solana.com/tx/${transactionHash}${
-        /devnet/i.test(blockchainNetwork || '') ? '?cluster=devnet' : ''
-      }`
+    ? `https://explorer.solana.com/tx/${transactionHash}${/devnet/i.test(blockchainNetwork || '') ? '?cluster=devnet' : ''}`
     : null
 
   const handleCopy = async () => {
     if (!transactionHash) return
     try {
       await navigator.clipboard.writeText(transactionHash)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
     } catch {
-      // fallback
       const ta = document.createElement('textarea')
       ta.value = transactionHash
       document.body.appendChild(ta)
       ta.select()
       document.execCommand('copy')
       document.body.removeChild(ta)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
     }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   return (
-    <div className="blockchain-verify-card" id="blockchain-verification">
-      {/* Header */}
-      <div className="blockchain-verify-header">
-        <div className="blockchain-verify-header-icon">
-          <ShieldCheck className="blockchain-verify-shield-icon" />
-        </div>
+    <section className="nb-card overflow-hidden" id="blockchain-verification">
+      <div className="flex items-start gap-4 px-6 py-4 bg-ink text-white">
+        <span className="w-11 h-11 shrink-0 rounded-base bg-mint border-2 border-white flex items-center justify-center">
+          <ShieldCheck className="w-6 h-6 text-ink" strokeWidth={2.5} />
+        </span>
         <div>
-          <h3 className="blockchain-verify-title">Report Integrity Verification</h3>
-          <p className="blockchain-verify-subtitle">
-            This AI-generated medical report is secured using blockchain and cannot be manipulated.
+          <h3 className="text-lg">Report integrity</h3>
+          <p className="text-sm text-white/75">
+            A SHA-256 fingerprint of this report was sealed on the Solana blockchain when it was created.
+            Verifying recomputes it and compares it with the on-chain copy.
           </p>
         </div>
       </div>
 
-      {/* Pre-verification: Verify button */}
-      <AnimatePresence mode="wait">
-        {!verified && !verifying && (
-          <motion.div
-            key="verify-btn"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="blockchain-verify-action"
-          >
-            <button
-              type="button"
-              className="blockchain-verify-btn"
-              onClick={handleVerify}
-              id="verify-report-btn"
-            >
-              <Link className="blockchain-verify-btn-icon" />
-              {failure ? 'Verify Again' : 'Verify Report'}
-            </button>
-            {failure && (
-              <p className="mt-3 text-sm font-medium text-red-600" role="alert">
-                {failure}
-              </p>
-            )}
-          </motion.div>
-        )}
+      <div className="p-6">
+        <AnimatePresence mode="wait">
+          {!verified && !verifying && (
+            <motion.div key="verify-btn" exit={{ opacity: 0, y: -8 }} className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <button type="button" className="nb-btn nb-btn-mint" onClick={handleVerify} id="verify-report-btn">
+                <Link className="w-4 h-4" strokeWidth={2.5} />
+                {failure ? 'Verify again' : 'Verify report'}
+              </button>
+              <code className="font-mono-id text-black/60 truncate" title={transactionHash}>tx {truncateHash(transactionHash)}</code>
+            </motion.div>
+          )}
 
-        {/* Verifying spinner */}
-        {verifying && (
-          <motion.div
-            key="verifying"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            className="blockchain-verifying"
-          >
-            <Loader2 className="blockchain-verifying-spinner" />
-            <span className="blockchain-verifying-text">Verifying on blockchain...</span>
-          </motion.div>
-        )}
+          {verifying && (
+            <motion.div key="verifying" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-3 font-bold">
+              <Loader2 className="w-5 h-5 animate-spin" /> Checking the blockchain record...
+            </motion.div>
+          )}
 
-        {/* Verified state */}
-        {verified && (
-          <motion.div
-            key="verified"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-          >
-            {/* Success badge */}
-            <div className="blockchain-verified-badge">
-              <CheckCircle className="blockchain-verified-icon" />
-              <div>
-                <span className="blockchain-verified-label">Report Verified</span>
-                <span className="blockchain-verified-network">
-                  Verified on {blockchainNetwork || 'Blockchain'} Blockchain
-                </span>
-              </div>
-            </div>
-
-            {/* Details */}
-            <div className="blockchain-details">
-              <div className="blockchain-field">
-                <span className="blockchain-field-label">Transaction Hash</span>
-                <div className="blockchain-hash-row">
-                  <code className="blockchain-hash" title={transactionHash}>
-                    {truncateHash(transactionHash)}
-                  </code>
-                  <button
-                    type="button"
-                    className="blockchain-copy-btn"
-                    onClick={handleCopy}
-                    title="Copy full hash"
-                  >
-                    {copied ? (
-                      <CheckCircle className="blockchain-copy-icon blockchain-copy-done" />
-                    ) : (
-                      <Copy className="blockchain-copy-icon" />
-                    )}
-                  </button>
+          {verified && (
+            <motion.div key="verified" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+              <div className="flex items-center gap-3 rounded-base border-2 border-ink bg-mint px-4 py-3 shadow-[var(--shadow-nb-sm)]">
+                <CheckCircle className="w-7 h-7 shrink-0" strokeWidth={2.5} />
+                <div>
+                  <p className="font-black text-lg leading-tight">Report verified — unaltered</p>
+                  <p className="text-sm font-semibold">Matches the fingerprint stored on {blockchainNetwork || 'the blockchain'}.</p>
                 </div>
               </div>
 
-              <div className="blockchain-field">
-                <span className="blockchain-field-label">Blockchain Network</span>
-                <span className="blockchain-field-value">
-                  {blockchainNetwork || '—'}
-                </span>
-              </div>
-
-              <div className="blockchain-field">
-                <span className="blockchain-field-label">Blockchain Timestamp</span>
-                <span className="blockchain-field-value">
-                  {formatTimestamp(blockchainTimestamp)}
-                </span>
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div className="min-w-0">
+                  <p className="nb-label">Transaction</p>
+                  <div className="flex items-center gap-2">
+                    <code className="font-mono-id truncate" title={transactionHash}>{truncateHash(transactionHash)}</code>
+                    <button type="button" className="nb-btn nb-btn-white nb-btn-sm !px-1.5" onClick={handleCopy} aria-label="Copy transaction hash">
+                      {copied ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <p className="nb-label">Network</p>
+                  <p className="font-bold text-sm">{blockchainNetwork || '—'}</p>
+                </div>
+                <div>
+                  <p className="nb-label">Sealed at</p>
+                  <p className="font-bold text-sm">{formatTimestamp(blockchainTimestamp)}</p>
+                </div>
               </div>
 
               {explorerUrl && (
-                <a
-                  className="blockchain-field-value text-blue-700 underline"
-                  href={explorerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View transaction on Solana Explorer
+                <a className="nb-btn nb-btn-white nb-btn-sm" href={explorerUrl} target="_blank" rel="noopener noreferrer">
+                  View on Solana Explorer ↗
                 </a>
               )}
-            </div>
-          </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {failure && !verifying && !verified && (
+          <div className="mt-4 rounded-base border-2 border-ink bg-cross-soft px-4 py-3 text-sm font-bold" role="alert">
+            {failure}
+          </div>
         )}
-      </AnimatePresence>
-    </div>
+      </div>
+    </section>
   )
 }
