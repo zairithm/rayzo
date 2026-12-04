@@ -1,47 +1,42 @@
 package com.Bit_Builder.x_ray.app.Services;
 
 import com.Bit_Builder.x_ray.app.Dto.VerifyResponse;
+import com.Bit_Builder.x_ray.app.blockchain.SolanaClient;
 import com.Bit_Builder.x_ray.app.entity.AiResult;
 import com.Bit_Builder.x_ray.app.entity.XRayReport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Lazy;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Blockchain audit layer: SHA-256 of the issued report, anchored in the rayzo_auditlayer
- * Anchor program on Solana (the AI service holds the Solana client and signs the transaction).
- * No patient data ever leaves the backend - only the digest and non-identifying scores.
+ * Blockchain audit layer (report sections 4.3.3, 4.4.7, 3.10): SHA-256 digest of the issued
+ * report, anchored by the backend in the rayzo_auditlayer Anchor program on Solana.
+ * Only the digest and non-identifying scores leave the backend - never patient data.
  */
 @Service
 @Slf4j
 public class BlockchainService {
 
     @Autowired
-    @Lazy
-    private AiService aiService;
+    private SolanaClient solana;
 
     @Value("${blockchain.enabled:true}")
     private boolean enabled;
 
-    /** When true, a failed anchor blocks report creation (the behaviour described in the report). */
-    @Value("${blockchain.required:false}")
+    /**
+     * true (default, as in report section 3.10): the digest is anchored before the report is
+     * written, so no report can exist in the database without an on-chain witness - a ledger
+     * outage blocks report creation. false: save the report anyway and log a warning.
+     */
+    @Value("${blockchain.required:true}")
     private boolean required;
-
-    @Value("${ai.internal-key:}")
-    private String internalKey;
 
     /** Canonical string of the AI part of the report - must stay stable to allow re-verification. */
     public String canonical(XRayReport report) {
@@ -72,48 +67,44 @@ public class BlockchainService {
         }
     }
 
-    private HttpHeaders jsonHeaders() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        if (internalKey != null && !internalKey.isBlank()) {
-            headers.set("X-Internal-Key", internalKey);
-        }
-        return headers;
+    /** Stored on chain as u8: triage score (-0.5..1.0) x 100, clamped to 0..255. */
+    static int triageToU8(Double triageScore) {
+        if (triageScore == null) return 0;
+        return (int) Math.max(0, Math.min(255, Math.round(triageScore * 100)));
     }
 
-    /** Anchors the report hash on Solana and records tx signature / account / time on the report. */
-    @SuppressWarnings("unchecked")
+    private static String cut(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    /** Anchors the report hash on Solana and records tx signature / account / block time on the report. */
     public void anchor(XRayReport report) {
         if (!enabled) return;
         AiResult ai = report.getAiResult();
-        Map<String, Object> body = new HashMap<>();
-        body.put("report_hash", ai.getReportHash());
-        body.put("max_probability", ai.getMaxConfidence());
-        body.put("confidence_score", ai.getConfidenceScore() == null ? 0 : ai.getConfidenceScore());
-        body.put("confidence_level", ai.getConfidenceLevel() == null ? "" : ai.getConfidenceLevel());
-        body.put("priority", ai.getPriority() == null ? "" : ai.getPriority());
-        body.put("triage_score", ai.getTriageScore() == null ? 0 : ai.getTriageScore());
         try {
-            Map<String, Object> res = aiService.restTemplate().postForObject(
-                    aiService.baseUrl() + "/anchor", new HttpEntity<>(body, jsonHeaders()), Map.class);
-            if (res == null) throw new IllegalStateException("empty response");
-            report.setTransactionHash((String) res.get("transaction_hash"));
-            report.setReportAccount((String) res.get("report_account"));
-            report.setBlockchainNetwork((String) res.get("network"));
-            Object ts = res.get("block_timestamp");
-            report.setBlockchainTimestamp(ts instanceof Number n ? n.longValue() : null);
-            log.info("Report {} anchored on {}: {}", report.getId(), report.getBlockchainNetwork(),
-                    report.getTransactionHash());
+            SolanaClient.AnchorResult res = solana.submitReport(
+                    (float) ai.getMaxConfidence(),
+                    ai.getConfidenceScore() == null ? 0f : ai.getConfidenceScore().floatValue(),
+                    cut(ai.getConfidenceLevel(), 16),
+                    cut(ai.getPriority(), 10),
+                    triageToU8(ai.getTriageScore()),
+                    ai.getReportHash());
+            report.setTransactionHash(res.signature());
+            report.setReportAccount(res.reportAccount());
+            report.setBlockchainNetwork(res.network());
+            report.setBlockchainTimestamp(res.blockTime());
+            log.info("Report {} anchored on {}: {}", report.getId(), res.network(), res.signature());
         } catch (Exception e) {
             if (required) {
-                throw new IllegalStateException("Blockchain anchoring failed: " + e.getMessage(), e);
+                throw new IllegalStateException(
+                        "Report not saved: blockchain anchoring failed (" + e.getMessage() + ")", e);
             }
             log.warn("Blockchain anchoring skipped for report {}: {}", report.getId(), e.getMessage());
         }
     }
 
     /** Recomputes the hash of the stored report and compares it with the value held on chain. */
-    @SuppressWarnings("unchecked")
     public VerifyResponse verify(XRayReport report) {
         VerifyResponse v = new VerifyResponse();
         v.setTransactionHash(report.getTransactionHash());
@@ -131,9 +122,8 @@ public class BlockchainService {
             return v;
         }
         try {
-            Map<String, Object> onChain = aiService.restTemplate().getForObject(
-                    aiService.baseUrl() + "/verify/" + report.getReportAccount(), Map.class);
-            String chainHash = onChain == null ? null : (String) onChain.get("report_hash");
+            SolanaClient.OnChainReport onChain = solana.readReport(report.getReportAccount());
+            String chainHash = onChain == null ? null : onChain.reportHash();
             v.setOnChainHash(chainHash);
             boolean ok = computed.equals(chainHash);
             v.setVerified(ok);

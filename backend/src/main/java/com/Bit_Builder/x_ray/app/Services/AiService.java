@@ -53,10 +53,6 @@ public class AiService {
         return aiUrl.replaceAll("/+$", "").replaceAll("/predict$", "");
     }
 
-    RestTemplate restTemplate() {
-        return restTemplate;
-    }
-
     public void validateImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Please choose an X-ray image to upload");

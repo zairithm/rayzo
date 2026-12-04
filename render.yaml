@@ -15,8 +15,8 @@ services:
         generateValue: true    # random 256-bit secret
       - key: AI_URL
         sync: false            # e.g. https://<your-hf-user>-rayzo-ai.hf.space
-      - key: AI_INTERNAL_KEY
-        sync: false            # same value as INTERNAL_API_KEY on the AI service
+      - key: SOLANA_PRIVATE_KEY
+        sync: false            # devnet wallet: JSON array from ~/.config/solana/id.json
 
   - type: web
     name: rayzo-frontend

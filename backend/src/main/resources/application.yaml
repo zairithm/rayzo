@@ -19,15 +19,23 @@ jwt:
   secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}
 
-# FastAPI inference service (also signs the Solana transactions)
+# FastAPI inference service
 ai:
   url: ${AI_URL:http://localhost:8000}
-  internal-key: ${AI_INTERNAL_KEY:}
+
+# Blockchain audit layer - the backend signs submit_report on Solana (report Fig. 3.4)
+solana:
+  rpc-url: ${SOLANA_RPC_URL:https://api.devnet.solana.com}
+  program-id: ${SOLANA_PROGRAM_ID:FcsZDye6x3AAWheYgvBrz7MKTzx637M4MiVugrykcAcb}
+  # wallet that pays for and signs each report account: the JSON array from
+  # ~/.config/solana/id.json, or a Base58 secret key
+  private-key: ${SOLANA_PRIVATE_KEY:}
+  network-name: ${SOLANA_NETWORK_NAME:Solana Devnet}
 
 blockchain:
   enabled: ${BLOCKCHAIN_ENABLED:true}
-  # true = refuse to save a report that could not be anchored (strict audit mode)
-  required: ${BLOCKCHAIN_REQUIRED:false}
+  # true (default, report section 3.10): a report that could not be anchored is NOT saved
+  required: ${BLOCKCHAIN_REQUIRED:true}
 
 springdoc:
   swagger-ui:
