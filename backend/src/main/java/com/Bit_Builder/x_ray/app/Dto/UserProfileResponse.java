@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class UserProfileResponse {
     // common fields
+    private String id;              // patient / doctor document id
     private String fullName;
     private String email;
     private String role;
@@ -19,10 +20,14 @@ public class UserProfileResponse {
     private String hospitalName;
     private int experience;
     private String phone;
+    private String verificationStatus;
+    private String rejectionReason;
 
     // patient specific fields (null if doctor)
     private int age;
     private String gender;
     private String bloodGroup;
     private String doctorId;
+    private String doctorName;
+    private long reportCount;
 }

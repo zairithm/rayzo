@@ -16,10 +16,11 @@ from torchvision import transforms
 from clinician_llm import answer_medical_question, generate_clinician_note
 from confidence import compute_confidence
 from edges import rib_edge_detection
-from gradcam import GradCAM
+from gradcam import GradCAM, heatmap_rgba, overlay_on
 from model import DEVICE, LABELS, load_model
 from segmentation import lung_segmentation
 from triage import compute_triage
+from xray_check import check_chest_xray
 
 app = FastAPI(title="RAYZO AI Inference Service")
 
@@ -40,9 +41,17 @@ transform = transforms.Compose([
 ])
 
 
-def to_base64(img):
-    _, buffer = cv2.imencode(".jpg", img)
+HEATMAP_MAX_SIDE = 1024
+
+
+def to_base64(img, ext=".jpg"):
+    _, buffer = cv2.imencode(ext, img)
     return base64.b64encode(buffer).decode()
+
+
+def fit_size(width, height, max_side=HEATMAP_MAX_SIDE):
+    scale = min(1.0, max_side / max(width, height))
+    return max(1, round(width * scale)), max(1, round(height * scale))
 
 
 def predict_image(image_bytes):
@@ -52,6 +61,14 @@ def predict_image(image_bytes):
         image = image.convert("RGB")
     except (UnidentifiedImageError, OSError):
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid JPEG/PNG image")
+
+    input_check = check_chest_xray(np.asarray(image))
+    if not input_check["ok"]:
+        raise HTTPException(
+            status_code=422,
+            detail="This does not look like a chest X-ray: " + "; ".join(input_check["reasons"])
+                   + ". Please upload a frontal (PA/AP) chest X-ray.",
+        )
 
     # segmentation / edge detection read from a file path through OpenCV
     fd, temp_path = tempfile.mkstemp(suffix=".jpg")
@@ -77,9 +94,13 @@ def predict_image(image_bytes):
 
     clinician_note = generate_clinician_note(probabilities, priority, certainty_level)
 
-    top_class = int(np.argmax(probs))
-    cam = gradcam.generate(input_tensor, top_class)
-    heatmap = cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET)
+    # Grad-CAM for the most likely finding (or the strongest disease when "No Finding" wins),
+    # at the X-ray's own aspect ratio so the UI can lay it over the original image
+    disease_idx = [i for i, l in enumerate(LABELS) if l != "No Finding"]
+    top_class = int(max(disease_idx, key=lambda i: probs[i]))
+    w, h = fit_size(*image.size)
+    cam = gradcam.generate(input_tensor, top_class, size=(w, h))
+    gray = cv2.cvtColor(np.asarray(image.convert("L").resize((w, h))), cv2.COLOR_GRAY2BGR)
 
     return {
         "probabilities": probabilities,
@@ -89,16 +110,21 @@ def predict_image(image_bytes):
         "triage_score": triage_score,
         "priority": priority,
         "clinician_note": clinician_note,
+        "input_check": {k: input_check[k] for k in ("likely", "score", "reasons", "warning", "mode")},
         "visual_analysis": {
-            "gradcam": to_base64(heatmap),
+            "gradcam": to_base64(overlay_on(gray, cam)),
+            "heatmap": to_base64(heatmap_rgba(cam), ".png"),
+            "heatmap_width": w,
+            "heatmap_height": h,
+            "heatmap_label": LABELS[top_class],
             "lung_segmentation": to_base64(lung_mask),
             "rib_edges": to_base64(rib_edges),
         },
     }
 
 
-@app.get("/")
-@app.get("/health")
+@app.api_route("/", methods=["GET", "HEAD"])
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok", "device": DEVICE, "labels": LABELS}
 
@@ -113,7 +139,10 @@ async def predict(file: UploadFile = File(...)):
 async def bulk_predict(files: list[UploadFile] = File(...)):
     results = []
     for file in files:
-        prediction = predict_image(await file.read())
+        try:
+            prediction = predict_image(await file.read())
+        except HTTPException as e:
+            prediction = {"error": e.detail, "triage_score": -1}
         prediction["filename"] = file.filename
         results.append(prediction)
     results.sort(key=lambda x: x["triage_score"], reverse=True)

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { AlertOctagon, ArrowRight, ClipboardList, Hourglass, ImageOff, Users } from 'lucide-react'
+import { AlertOctagon, ArrowRight, ClipboardList, Hourglass, ImageOff, ShieldAlert, Users } from 'lucide-react'
 import { ROUTES } from '../utils/constants'
 import { fadeInUp, stagger } from '../animations/motionVariants'
-import { getDoctorQueue } from '../services/api'
+import { errorMessage, getDoctorQueue, getMyProfile } from '../services/api'
 import { PriorityBadge } from '../components/ReportParts'
-import { EcgLine, PageHeader } from '../components/ui'
+import { Alert, EcgLine, PageHeader } from '../components/ui'
 
 function Stat({ icon: Icon, label, value, tone }) {
   return (
@@ -25,21 +25,55 @@ export default function DoctorDashboard() {
   const fullName = localStorage.getItem('fullName') || 'Doctor'
   const displayName = /^dr\.?\s/i.test(fullName) ? fullName : `Dr. ${fullName}`
   const [queue, setQueue] = useState(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState('')
+  const [profile, setProfile] = useState(null)
 
   useEffect(() => {
     let cancelled = false
+    getMyProfile().then((p) => !cancelled && setProfile(p)).catch(() => {})
     getDoctorQueue()
       .then((q) => !cancelled && setQueue(q))
-      .catch(() => !cancelled && setFailed(true))
+      .catch((err) => !cancelled && setFailed(errorMessage(err, 'Couldn’t load your patients.')))
     return () => {
       cancelled = true
     }
   }, [])
 
+  const verification = profile?.verificationStatus
+  if (verification && verification !== 'APPROVED') {
+    return (
+      <div className="p-5 sm:p-8 max-w-3xl mx-auto space-y-6">
+        <PageHeader kicker="Clinician dashboard" title={`Welcome, ${displayName}`} />
+        <div className="nb-card overflow-hidden">
+          <div className={`flex items-center gap-3 px-6 py-4 border-b-2 border-ink ${verification === 'REJECTED' ? 'bg-cross-soft' : 'bg-amber'}`}>
+            <ShieldAlert className="w-6 h-6" strokeWidth={2.5} />
+            <h2 className="text-lg">{verification === 'REJECTED' ? 'Licence verification rejected' : 'Licence verification pending'}</h2>
+          </div>
+          <div className="p-6 space-y-3 text-sm">
+            {verification === 'REJECTED' ? (
+              <>
+                <p className="font-semibold">An administrator could not verify your medical licence.</p>
+                {profile.rejectionReason && <Alert type="error">Reason: {profile.rejectionReason}</Alert>}
+                <p>Please contact the Rayzo administrator with your registration details.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold">
+                  Thanks for registering. An administrator checks every doctor’s licence
+                  (<span className="font-mono-id">{profile.licenceNumber}</span>) before patients can choose them.
+                </p>
+                <p className="text-black/65">You’ll get a notification as soon as it is approved.</p>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   const withReport = (queue || []).filter((p) => p.report)
   const toReview = withReport.filter((p) => p.report.status !== 'REVIEWED')
-  const urgent = withReport.filter((p) => ['HIGH', 'CRITICAL'].includes(String(p.report.aiResult?.priority).toUpperCase()))
+  const urgent = withReport.filter((p) => ['HIGH', 'CRITICAL'].includes(String(p.report.priority).toUpperCase()))
   const noXray = (queue || []).filter((p) => !p.report)
   const next = toReview.slice(0, 4)
 
@@ -72,7 +106,7 @@ export default function DoctorDashboard() {
             <span className="font-mono text-xs">{toReview.length} waiting</span>
           </div>
           {failed ? (
-            <p className="p-6 text-sm font-semibold">Couldn’t load your patients. Try the triage queue.</p>
+            <p className="p-6 text-sm font-semibold">{failed}</p>
           ) : !queue ? (
             <div className="p-6"><EcgLine height={32} /></div>
           ) : next.length === 0 ? (
@@ -92,10 +126,10 @@ export default function DoctorDashboard() {
                     <span className="flex-1 min-w-0">
                       <span className="block font-black truncate">{p.fullName}</span>
                       <span className="block text-xs text-black/60 truncate">
-                        {(p.report.aiResult?.detectedDiseases || []).join(', ') || 'No finding above threshold'}
+                        {(p.report.detectedDiseases || []).join(', ') || 'No finding above threshold'}
                       </span>
                     </span>
-                    <PriorityBadge priority={p.report.aiResult?.priority} />
+                    <PriorityBadge priority={p.report.priority} />
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                 </li>

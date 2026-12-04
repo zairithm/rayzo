@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { AlertTriangle, Bot, Flame, Scan, Bone } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Bot, Flame, Languages, Scan, Bone, Siren } from 'lucide-react'
 import { CrossMark } from './ui'
+import XrayViewer from './XrayViewer'
+import { LANGS, explainReport } from '../utils/explain'
 
 /** Accepts both the camelCase backend shape and the snake_case AI-service shape. */
 export function readAi(report) {
@@ -23,8 +25,10 @@ export function readAi(report) {
     uncertain: !!ai.uncertaintyFlag,
     warning: ai.warning,
     reportHash: ai.reportHash,
+    heatmap: toSrc(visual.heatmap),
+    heatmapLabel: visual.heatmap_label ?? visual.heatmapLabel,
     images: [
-      { key: 'gradcam', title: 'Grad-CAM', icon: Flame, src: toSrc(visual.gradcam ?? visual.gradCam ?? ai.gradcam ?? ai.heatmap) },
+      { key: 'gradcam', title: 'Grad-CAM overlay', icon: Flame, src: toSrc(visual.gradcam ?? visual.gradCam ?? ai.gradcam ?? ai.heatmap) },
       { key: 'lungs', title: 'Lung segmentation', icon: Scan, src: toSrc(visual.lung_segmentation ?? visual.lungSegmentation) },
       { key: 'ribs', title: 'Rib edges', icon: Bone, src: toSrc(visual.rib_edges ?? visual.ribEdges) },
     ].filter((i) => i.src),
@@ -109,23 +113,30 @@ export function ProbabilityBars({ probabilities }) {
   )
 }
 
-/** X-ray overlays shown like films on a light box, with tabs. */
-export function VisualAnalysis({ images }) {
+/**
+ * X-ray views shown like films on a light box, with tabs. When `viewer` is given, the first tab is
+ * the original X-ray with an adjustable Grad-CAM overlay.
+ */
+export function VisualAnalysis({ images, viewer }) {
+  const tabs = [
+    ...(viewer ? [{ key: 'original', title: 'X-ray + heatmap', icon: Flame }] : []),
+    ...images.filter((i) => !(viewer && i.key === 'gradcam')),
+  ]
   const [active, setActive] = useState(0)
-  if (!images.length) {
+  if (!tabs.length) {
     return (
       <div className="nb-film aspect-square flex items-center justify-center">
         <p className="text-white/70 text-sm font-semibold px-6 text-center">No AI visual analysis available for this report.</p>
       </div>
     )
   }
-  const current = images[Math.min(active, images.length - 1)]
+  const current = tabs[Math.min(active, tabs.length - 1)]
   return (
     <div>
       <div className="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Visual analysis views">
-        {images.map((img, i) => {
+        {tabs.map((img, i) => {
           const Icon = img.icon
-          const on = i === active
+          const on = img.key === current.key
           return (
             <button
               key={img.key}
@@ -142,15 +153,21 @@ export function VisualAnalysis({ images }) {
           )
         })}
       </div>
-      <figure className="nb-film">
-        <img src={current.src} alt={`${current.title} overlay of the chest X-ray`} className="w-full h-auto object-contain" />
-        <figcaption className="absolute top-2 left-2 font-mono text-[10px] text-white bg-black/60 px-1.5 py-0.5 rounded-sm">
-          {current.title.toUpperCase()}
-        </figcaption>
-        <span className="absolute top-2 right-2 font-mono text-[10px] text-white bg-black/60 px-1.5 py-0.5 rounded-sm">R</span>
-      </figure>
-      {current.key === 'gradcam' && (
-        <p className="mt-2 text-xs font-semibold text-black/60">Warmer colours = regions that influenced the model most.</p>
+      {current.key === 'original' ? (
+        <XrayViewer {...viewer} />
+      ) : (
+        <>
+          <figure className="nb-film">
+            <img src={current.src} alt={`${current.title} of the chest X-ray`} className="w-full h-auto object-contain" />
+            <figcaption className="absolute top-2 left-2 font-mono text-[10px] text-white bg-black/60 px-1.5 py-0.5 rounded-sm">
+              {current.title.toUpperCase()}
+            </figcaption>
+            <span className="absolute top-2 right-2 font-mono text-[10px] text-white bg-black/60 px-1.5 py-0.5 rounded-sm">R</span>
+          </figure>
+          {current.key === 'gradcam' && (
+            <p className="mt-2 text-xs font-semibold text-black/60">Warmer colours = regions that influenced the model most.</p>
+          )}
+        </>
       )}
     </div>
   )
@@ -212,6 +229,67 @@ export function Card({ title, icon: Icon, tone = 'bg-white', children, className
         {right}
       </div>
       <div className="p-5">{children}</div>
+    </section>
+  )
+}
+
+/** "Signed by Dr. X" block shown on finalized reports. */
+export function SignatureBlock({ report }) {
+  if (!report?.signed) return null
+  const name = report.signedByName || ''
+  return (
+    <div className="flex items-start gap-3 rounded-base border-2 border-ink bg-mint-soft px-4 py-3">
+      <BadgeCheck className="w-6 h-6 shrink-0" strokeWidth={2.5} />
+      <div className="text-sm">
+        <p className="font-black">Signed by {/^dr\.?\s/i.test(name) ? name : `Dr. ${name}`}</p>
+        <p className="font-semibold text-black/65">
+          {report.signedByLicence && <>Licence <span className="font-mono-id">{report.signedByLicence}</span> · </>}
+          {formatDateTime(report.signedAt)}
+          {report.signoffAnchorStatus === 'ANCHORED' && ' · sealed on blockchain'}
+          {report.signoffAnchorStatus === 'PENDING' && ' · blockchain seal queued'}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** Plain-language explanation for patients, English / Hindi. */
+export function ExplainCard({ ai, report, lang, onLangChange }) {
+  const e = explainReport(ai, report, lang)
+  return (
+    <section className="nb-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b-2 border-ink bg-violet-soft">
+        <h3 className="flex items-center gap-2 text-base"><Languages className="w-5 h-5" strokeWidth={2.5} /> {e.title}</h3>
+        <div className="flex gap-1.5" role="group" aria-label="Language">
+          {Object.entries(LANGS).map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => onLangChange(code)}
+              aria-pressed={lang === code}
+              className={`px-2.5 py-1 rounded-base border-2 border-ink text-xs font-bold ${lang === code ? 'bg-ink text-white' : 'bg-white hover:bg-paper'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="p-5 space-y-3" lang={lang}>
+        <ul className="space-y-2">
+          {e.lines.map((line) => (
+            <li key={line} className="flex gap-3 text-[15px] leading-relaxed">
+              <span className="mt-2 w-2.5 h-2.5 shrink-0 bg-main border-2 border-ink" />
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
+        {e.emergency && (
+          <div className="flex items-start gap-3 rounded-base border-2 border-ink bg-cross-soft px-4 py-3 text-sm font-bold">
+            <Siren className="w-5 h-5 shrink-0" strokeWidth={2.5} /> {e.emergency}
+          </div>
+        )}
+        <p className="text-xs font-semibold text-black/60">{e.notDiagnosis}</p>
+      </div>
     </section>
   )
 }

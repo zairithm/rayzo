@@ -1,133 +1,138 @@
 package com.Bit_Builder.x_ray.app.Services;
 
 import com.Bit_Builder.x_ray.app.Dto.ReportResponse;
+import com.Bit_Builder.x_ray.app.Dto.ReportSummary;
 import com.Bit_Builder.x_ray.app.Dto.VerifyResponse;
 import com.Bit_Builder.x_ray.app.Repository.DoctorRepository;
 import com.Bit_Builder.x_ray.app.Repository.PatientRepository;
 import com.Bit_Builder.x_ray.app.Repository.UserRepository;
 import com.Bit_Builder.x_ray.app.Repository.XRayReportRepository;
-import com.Bit_Builder.x_ray.app.entity.*;
+import com.Bit_Builder.x_ray.app.entity.Doctor;
+import com.Bit_Builder.x_ray.app.entity.Patient;
+import com.Bit_Builder.x_ray.app.entity.User;
+import com.Bit_Builder.x_ray.app.entity.XRayReport;
+import com.Bit_Builder.x_ray.app.enums.NotificationType;
+import com.Bit_Builder.x_ray.app.enums.VerificationStatus;
+import com.Bit_Builder.x_ray.app.exception.NotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class PateintServices {
     @Autowired
     private DoctorRepository doctorRepository;
-
     @Autowired
     private PatientRepository patientRepository;
-
     @Autowired
     private UserRepository userRepository;
-
     @Autowired
     private XRayReportRepository xRayReportRepository;
-
     @Autowired
-    private AiService aiService;
-
+    private ReportService reportService;
     @Autowired
     private BlockchainService blockchainService;
+    @Autowired
+    private NotificationService notificationService;
 
-    //getting all doctors for patient (with their display name)
-    public List<Doctor> getAllDoctors(){
-        List<Doctor> doctors = doctorRepository.findAll();
-        doctors.forEach(d -> userRepository.findById(d.getUserId())
-                .ifPresent(u -> d.setFullName(u.getFullName())));
+    /** Doctors a patient can choose: only those whose licence an admin approved. */
+    public List<Doctor> getAllDoctors() {
+        List<Doctor> doctors = doctorRepository.findByVerificationStatus(VerificationStatus.APPROVED);
+        doctors.forEach(d -> userRepository.findById(d.getUserId()).ifPresent(u -> d.setFullName(u.getFullName())));
         return doctors;
     }
 
-    //adding doctor
-    @Transactional
-    public String addDoctor(String doctorId, String email){
+    public String addDoctor(String doctorId, String email) {
         Patient patient = currentPatient(email);
-
-        if (patient.getDoctorId() != null){
-            throw new RuntimeException("You already have doctor");
+        if (patient.getDoctorId() != null) {
+            throw new IllegalStateException("You already have a doctor. Remove them first to choose another.");
+        }
+        Doctor doctor = doctorRepository.findById(doctorId).orElseThrow(() -> new NotFoundException("Doctor not found"));
+        if (!doctor.isApproved()) {
+            throw new IllegalStateException("This doctor has not been verified yet.");
         }
 
-        doctorRepository.findById(doctorId)
-                .orElseThrow(()-> new RuntimeException("Doctor not foud"));
-
-        //assign doctor
         patient.setDoctorId(doctorId);
         patientRepository.save(patient);
 
-        // a report uploaded before choosing a doctor becomes visible to the new doctor
-        xRayReportRepository.findByPatientId(patient.getId()).ifPresent(r -> {
-            r.setDoctorId(doctorId);
-            xRayReportRepository.save(r);
-        });
+        // reports uploaded before choosing a doctor become visible to the new doctor
+        List<XRayReport> orphan = xRayReportRepository.findByPatientIdAndDoctorIdIsNull(patient.getId());
+        orphan.forEach(r -> r.setDoctorId(doctorId));
+        xRayReportRepository.saveAll(orphan);
 
+        String name = userRepository.findById(patient.getUserId()).map(User::getFullName).orElse("A patient");
+        notificationService.notifyDoctor(doctorId, NotificationType.NEW_PATIENT,
+                "New patient", name + " chose you as their doctor.", "/doctor/report/" + patient.getId());
         return "Doctor assigned successfully";
     }
 
-    //removing doctor
-    @Transactional
-    public String removeDoctor(String email){
+    public String removeDoctor(String email) {
         Patient patient = currentPatient(email);
-
-        if (patient.getDoctorId() == null){
-            throw new RuntimeException("You don't have any doctor");
+        if (patient.getDoctorId() == null) {
+            throw new IllegalStateException("You don't have any doctor");
         }
-
         patient.setDoctorId(null);
         patientRepository.save(patient);
-
-        return "Your doctor is removed select new one!";
+        return "Your doctor is removed, select a new one!";
     }
 
-    //patient uploads his x-ray
-    public String uploadXray(MultipartFile file, String email) throws IOException {
+    /** Patient uploads an X-ray. Follow-up scans create a new report each time (history). */
+    public XRayReport uploadXray(MultipartFile file, String email) throws IOException {
         Patient patient = currentPatient(email);
-
-        if(xRayReportRepository.findByPatientId(patient.getId()).isPresent()){
-            throw new RuntimeException("Already have report");
+        XRayReport report = reportService.createReport(file, patient.getId(), patient.getDoctorId(), "PATIENT");
+        if (patient.getDoctorId() != null) {
+            String name = userRepository.findById(patient.getUserId()).map(User::getFullName).orElse("A patient");
+            String priority = report.getAiResult().getPriority();
+            notificationService.notifyDoctor(patient.getDoctorId(), NotificationType.NEW_XRAY,
+                    "New X-ray" + (priority == null ? "" : " - priority " + priority),
+                    name + " uploaded a chest X-ray. The AI result is ready for your review.",
+                    "/doctor/report/" + patient.getId() + "?report=" + report.getId());
         }
-
-        XRayReport report = aiService.analyzeAndBuildReport(file, patient.getId(), patient.getDoctorId());
-        xRayReportRepository.save(report);
-
-        return "X-Ray uploaded and analyzed by Rayzo!";
+        return report;
     }
 
-    //patient gets his report
-    public ReportResponse getMyReport(String email){
+    public ReportResponse getMyReport(String email) {
         Patient patient = currentPatient(email);
+        return reportService.toResponse(reportService.latest(patient.getId()));
+    }
 
-        XRayReport report = xRayReportRepository.findByPatientId(patient.getId())
-                .orElseThrow(() -> new RuntimeException("No report found"));
+    public List<ReportSummary> getMyReports(String email) {
+        return reportService.summaries(currentPatient(email).getId());
+    }
 
-        ReportResponse response = ReportResponse.from(report);
+    public ReportResponse getMyReport(String reportId, String email) {
+        return reportService.toResponse(myReport(reportId, email));
+    }
 
-        // get doctor name if assigned
-        if (report.getDoctorId() != null) {
-            doctorRepository.findById(report.getDoctorId()).ifPresent(doctor ->
-                    userRepository.findById(doctor.getUserId()).ifPresent(u ->
-                            response.setDoctorName(u.getFullName())));
+    public ImageStorageService.StoredImage getMyReportImage(String reportId, String email) {
+        return reportService.image(myReport(reportId, email));
+    }
+
+    public VerifyResponse verifyMyReport(String email) {
+        Patient patient = currentPatient(email);
+        return blockchainService.verify(reportService.latest(patient.getId()));
+    }
+
+    public VerifyResponse verifyMyReport(String reportId, String email) {
+        return blockchainService.verify(myReport(reportId, email));
+    }
+
+    private XRayReport myReport(String reportId, String email) {
+        Patient patient = currentPatient(email);
+        XRayReport report = reportService.get(reportId);
+        if (!Objects.equals(report.getPatientId(), patient.getId())) {
+            throw new AccessDeniedException("This is not your report");
         }
-
-        return response;
+        return report;
     }
 
-    //patient verifies his own report against the blockchain
-    public VerifyResponse verifyMyReport(String email){
-        Patient patient = currentPatient(email);
-        XRayReport report = xRayReportRepository.findByPatientId(patient.getId())
-                .orElseThrow(() -> new RuntimeException("No report found"));
-        return blockchainService.verify(report);
-    }
-
-    private Patient currentPatient(String email){
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(()-> new RuntimeException("user not found!"));
-        return patientRepository.findByUserId(user.getId())
-                .orElseThrow(()-> new RuntimeException("patient not found!"));
+    private Patient currentPatient(String email) {
+        User user = userRepository.findByEmail(email).orElseThrow(() -> new NotFoundException("user not found!"));
+        return patientRepository.findByUserId(user.getId()).orElseThrow(() -> new NotFoundException("patient not found!"));
     }
 }

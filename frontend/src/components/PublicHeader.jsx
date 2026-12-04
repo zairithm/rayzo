@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom'
-import { ROUTES } from '../utils/constants'
+import { ROUTES, homeFor } from '../utils/constants'
 import NavbarProButton from './NavbarProButton'
 import { Logo } from './ui'
 
 /** Header for the public pages (landing, product, pricing). */
 export default function PublicHeader() {
   const role = localStorage.getItem('token') ? localStorage.getItem('role') : null
-  const dashboard = role === 'DOCTOR' ? ROUTES.doctorDashboard : ROUTES.patientDashboard
+  const dashboard = homeFor(role)
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b-2 border-ink">

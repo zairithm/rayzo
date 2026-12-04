@@ -1,65 +1,69 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Activity, ClipboardCheck, ImageUp, ScanSearch, Stethoscope } from 'lucide-react'
-import api from '../services/api'
+import { Activity, ClipboardCheck, ImageUp, Printer, ScanSearch, Stethoscope } from 'lucide-react'
+import { errorMessage, getMyReport, getMyReportImage, getMyReports, verifyMyReport } from '../services/api'
 import SeverityBadge from '../components/SeverityBadge'
 import StatusBadge from '../components/StatusBadge'
 import BlockchainVerification from '../components/BlockchainVerification'
 import Disclaimer from '../components/Disclaimer'
+import ReportHistory from '../components/ReportHistory'
+import PrintableReport from '../components/PrintableReport'
 import { fadeInUp, stagger } from '../animations/motionVariants'
 import { ROUTES } from '../utils/constants'
-import { Alert, PageHeader, PageLoader } from '../components/ui'
+import useLang from '../hooks/useLang'
+import { Alert, PageHeader, PageLoader, Spinner } from '../components/ui'
 import {
   AiMetrics,
   Card,
   ClinicianNote,
+  ExplainCard,
   PriorityBadge,
   ProbabilityBars,
   ReportLetterhead,
+  SignatureBlock,
   UncertaintyNotes,
   VisualAnalysis,
   readAi,
 } from '../components/ReportParts'
 
 export default function PatientResults() {
+  const [params, setParams] = useSearchParams()
+  const [reports, setReports] = useState(null)
   const [report, setReport] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loadingReport, setLoadingReport] = useState(false)
   const [error, setError] = useState('')
+  const [lang, setLang] = useLang()
 
-  const fetchReport = async () => {
-    setError('')
-    try {
-      const res = await api.get('/patient/my-report')
-      setReport(res.data)
-    } catch (err) {
-      const status = err?.response?.status
-      // the backend answers 400/404 when the patient has no report yet
-      if (status === 404 || status === 400) {
-        setReport(null)
-      } else {
-        setError('Failed to fetch report')
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
+  const selectedId = params.get('report') || reports?.[0]?.reportId
 
   useEffect(() => {
-    fetchReport()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    getMyReports()
+      .then(setReports)
+      .catch((err) => {
+        setReports([])
+        setError(errorMessage(err, 'Failed to load your reports.'))
+      })
   }, [])
 
   useEffect(() => {
-    if (report?.status !== 'PENDING') return undefined
-    const interval = setInterval(fetchReport, 30000)
-    return () => clearInterval(interval)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report?.status])
+    if (!selectedId) return
+    let cancelled = false
+    setLoadingReport(true)
+    getMyReport(selectedId)
+      .then((r) => !cancelled && setReport(r))
+      .catch((err) => !cancelled && setError(errorMessage(err, 'Failed to load the report.')))
+      .finally(() => !cancelled && setLoadingReport(false))
+    return () => {
+      cancelled = true
+    }
+  }, [selectedId])
 
-  if (loading) return <PageLoader label="Loading report" />
+  const loadImage = useCallback(() => getMyReportImage(selectedId), [selectedId])
 
-  if (error) {
+  if (reports === null) return <PageLoader label="Loading reports" />
+
+  if (error && !report) {
     return (
       <div className="p-8 max-w-xl">
         <Alert type="error">{error}</Alert>
@@ -67,7 +71,7 @@ export default function PatientResults() {
     )
   }
 
-  if (!report) {
+  if (reports.length === 0) {
     return (
       <div className="p-5 sm:p-8 max-w-3xl mx-auto">
         <div className="nb-card p-10 text-center">
@@ -82,17 +86,39 @@ export default function PatientResults() {
     )
   }
 
+  if (!report) return <PageLoader label="Loading report" />
+
   const ai = readAi(report)
   const reviewed = !!(report.diagnosis || report.doctorNotes)
+  const latest = report.reportId === reports[0]?.reportId
 
   return (
     <div className="p-5 sm:p-8 max-w-6xl mx-auto">
       <motion.div variants={stagger} initial="initial" animate="animate" className="space-y-6">
         <motion.div variants={fadeInUp}>
-          <PageHeader kicker="My report" title="Your latest X-ray report" subtitle="AI screening result and your doctor’s review of your most recent scan." />
+          <PageHeader
+            kicker="My reports"
+            title={latest ? 'Your latest X-ray report' : 'Earlier X-ray report'}
+            subtitle="AI screening result, a plain-language explanation and your doctor’s signed review."
+            right={
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => window.print()} className="nb-btn nb-btn-white">
+                  <Printer className="w-4 h-4" /> Download PDF
+                </button>
+                <Link to={ROUTES.patientProfile} className="nb-btn nb-btn-red">
+                  <ImageUp className="w-4 h-4" /> New scan
+                </Link>
+              </div>
+            }
+          />
         </motion.div>
 
-        <motion.div variants={fadeInUp} className="nb-card overflow-hidden">
+        <motion.div variants={fadeInUp}>
+          <ReportHistory reports={reports} selectedId={report.reportId} onSelect={(id) => setParams({ report: id })} />
+        </motion.div>
+
+        <motion.div variants={fadeInUp} className="nb-card overflow-hidden relative">
+          {loadingReport && <div className="absolute right-4 top-4"><Spinner /></div>}
           <ReportLetterhead reportId={report.reportId} date={report.uploadedAt} />
           <div className="px-6 py-4 flex flex-wrap items-center gap-2 bg-paper">
             <StatusBadge status={report.status} />
@@ -106,23 +132,33 @@ export default function PatientResults() {
           </div>
         </motion.div>
 
-        {/* Doctor's review first: it is what matters most to the patient */}
         <motion.div variants={fadeInUp}>
-          <Card title="Doctor’s review" icon={ClipboardCheck} tone={reviewed ? 'bg-mint' : 'bg-white'}>
-            {reviewed ? (
-              <div className="grid md:grid-cols-2 gap-5">
-                <div>
-                  <p className="nb-label">Diagnosis</p>
-                  <p className="text-lg font-black">{report.diagnosis || '—'}</p>
+          <ExplainCard ai={ai} report={report} lang={lang} onLangChange={setLang} />
+        </motion.div>
+
+        <motion.div variants={fadeInUp}>
+          <Card title="Doctor’s review" icon={ClipboardCheck} tone={report.signed ? 'bg-mint' : 'bg-white'}>
+            {report.signed || reviewed ? (
+              <div className="space-y-4">
+                <div className="grid md:grid-cols-2 gap-5">
+                  <div>
+                    <p className="nb-label">Diagnosis</p>
+                    <p className="text-lg font-black">{report.diagnosis || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="nb-label">Notes</p>
+                    <p className="text-sm leading-relaxed whitespace-pre-line">{report.doctorNotes || '—'}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="nb-label">Notes</p>
-                  <p className="text-sm leading-relaxed whitespace-pre-line">{report.doctorNotes || '—'}</p>
-                </div>
+                {report.signed ? (
+                  <SignatureBlock report={report} />
+                ) : (
+                  <p className="text-xs font-bold text-black/55">Draft — your doctor has not signed this yet.</p>
+                )}
               </div>
             ) : (
               <p className="text-sm font-semibold text-black/65">
-                Your doctor hasn’t reviewed this scan yet. Their diagnosis and notes will appear here.
+                Your doctor hasn’t reviewed this scan yet. Their signed diagnosis and notes will appear here.
               </p>
             )}
           </Card>
@@ -131,7 +167,16 @@ export default function PatientResults() {
         <div className="grid lg:grid-cols-[1.1fr_1fr] gap-6 items-start">
           <motion.div variants={fadeInUp}>
             <Card title="AI visual analysis" icon={ScanSearch} tone="bg-main-soft">
-              <VisualAnalysis images={ai.images} />
+              <VisualAnalysis
+                key={report.reportId}
+                images={ai.images}
+                viewer={report.hasImage || ai.heatmap ? {
+                  loadImage: report.hasImage ? loadImage : null,
+                  heatmap: ai.heatmap,
+                  heatmapLabel: ai.heatmapLabel,
+                  aspect: { w: report.imageWidth, h: report.imageHeight },
+                } : null}
+              />
             </Card>
           </motion.div>
 
@@ -141,7 +186,7 @@ export default function PatientResults() {
                 <ProbabilityBars probabilities={ai.probabilities} />
                 <AiMetrics ai={ai} />
                 <UncertaintyNotes ai={ai} />
-                <ClinicianNote text={ai.clinicianNote} title="AI interpretation" />
+                <ClinicianNote text={ai.clinicianNote} title="AI interpretation (for clinicians)" />
               </div>
             </Card>
           </motion.div>
@@ -149,17 +194,18 @@ export default function PatientResults() {
 
         <Disclaimer />
 
-        {report.transactionHash && (
-          <motion.section variants={fadeInUp}>
-            <BlockchainVerification
-              transactionHash={report.transactionHash}
-              blockchainNetwork={report.blockchainNetwork}
-              blockchainTimestamp={report.blockchainTimestamp}
-              onVerify={() => api.get('/patient/verify-report').then((r) => r.data)}
-            />
-          </motion.section>
-        )}
+        <motion.section variants={fadeInUp}>
+          <BlockchainVerification report={report} onVerify={() => verifyMyReport(report.reportId)} />
+        </motion.section>
       </motion.div>
+
+      <PrintableReport
+        report={report}
+        ai={ai}
+        lang={lang}
+        patientName={localStorage.getItem('fullName')}
+        images={{ gradcam: ai.images.find((i) => i.key === 'gradcam')?.src }}
+      />
     </div>
   )
 }

@@ -20,8 +20,8 @@ import { EcgLine, IconTile } from '../components/ui'
 const STEPS = [
   { icon: Upload, color: 'bg-main', title: 'Upload', text: 'Patient or doctor uploads a chest X-ray (JPEG / PNG).' },
   { icon: ScanSearch, color: 'bg-amber', title: 'AI screening', text: 'DenseNet-121 scores 4 findings and draws a Grad-CAM heatmap.' },
-  { icon: Stethoscope, color: 'bg-mint', title: 'Doctor review', text: 'Cases are triaged by priority; the doctor adds diagnosis and notes.' },
-  { icon: ShieldCheck, color: 'bg-cross', title: 'Blockchain proof', text: 'The report hash is anchored on Solana, so tampering is detectable.' },
+  { icon: Stethoscope, color: 'bg-mint', title: 'Doctor sign-off', text: 'Cases are triaged by priority; a licence-verified doctor writes and signs the diagnosis.' },
+  { icon: ShieldCheck, color: 'bg-cross', title: 'Blockchain proof', text: 'The report, the original X-ray and the doctor’s signature are hashed on Solana — scan the QR to verify.' },
 ]
 
 const FEATURES = [
@@ -79,7 +79,7 @@ export default function Landing() {
                 </span>
               </div>
               <div className="relative bg-ink">
-                <img src="/lungs.png" alt="Illustration of human lungs" className="w-full aspect-[3/2] object-cover opacity-95" />
+                <img src="/lungs.webp" alt="Illustration of human lungs" className="w-full aspect-[3/2] object-cover opacity-95" />
                 <div className="scan-line absolute inset-x-0 h-0.5 bg-mint shadow-[0_0_12px_2px_#05e17a]" />
               </div>
               <div className="grid grid-cols-3 border-t-2 border-ink text-center">
@@ -160,7 +160,7 @@ export default function Landing() {
                 <h3 className="text-xl">For doctors</h3>
               </div>
               <ul className="p-6 space-y-3 text-sm font-semibold">
-                {['Patient queue sorted by AI severity', 'Upload X-rays on a patient’s behalf', 'Heatmaps, probabilities and AI note side by side', 'Write diagnosis and mark reports reviewed'].map((t) => (
+                {['Patient queue sorted by AI severity', 'Upload X-rays on a patient’s behalf', 'Heatmap over the original X-ray, with an opacity slider', 'Sign reports — the signature is sealed on chain'].map((t) => (
                   <li key={t} className="flex gap-3"><span className="mt-1 w-3 h-3 bg-mint border-2 border-ink shrink-0" />{t}</li>
                 ))}
               </ul>
@@ -171,7 +171,7 @@ export default function Landing() {
                 <h3 className="text-xl">For patients</h3>
               </div>
               <ul className="p-6 space-y-3 text-sm font-semibold">
-                {['Choose your doctor and upload your scan', 'See the AI result in plain terms', 'Read your doctor’s diagnosis and notes', 'Verify the report was never altered'].map((t) => (
+                {['Choose a verified doctor and upload your scans', 'Plain-language result in English or हिन्दी', 'Track every scan over time on a trend chart', 'Download a PDF with a QR code anyone can verify'].map((t) => (
                   <li key={t} className="flex gap-3"><span className="mt-1 w-3 h-3 bg-main border-2 border-ink shrink-0" />{t}</li>
                 ))}
               </ul>

@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ArrowRight, Building2, ImageUp, Stethoscope, UserMinus, X } from 'lucide-react'
-import api from '../services/api'
+import { ArrowRight, BadgeCheck, Building2, ImageUp, Stethoscope, UserMinus, X } from 'lucide-react'
+import { errorMessage, getDoctors, getMyProfile, removeDoctor as removeDoctorRequest, selectDoctor as selectDoctorRequest, uploadPatientXray } from '../services/api'
 import { fadeInUp, stagger } from '../animations/motionVariants'
-import { uploadXrayWithPendingResult } from '../services/patientClient'
 import { ROUTES } from '../utils/constants'
 import { Alert, Field, PageHeader, PageLoader, Spinner } from '../components/ui'
 
-const errorText = (err, fallback) => {
-  const d = err?.response?.data
-  return (typeof d === 'string' && d) || d?.message || fallback
-}
+const errorText = errorMessage
 
 export default function PatientProfile() {
   const [profile, setProfile] = useState(null)
@@ -28,14 +24,13 @@ export default function PatientProfile() {
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
-  const [uploadSuccess, setUploadSuccess] = useState(false)
+  const [uploadSuccess, setUploadSuccess] = useState(null)
   const fileInputRef = useRef(null)
 
   const fetchProfile = async () => {
     setError('')
     try {
-      const res = await api.get('/user/my-profile')
-      setProfile(res.data)
+      setProfile(await getMyProfile())
     } catch (err) {
       setError(errorText(err, 'Failed to load profile'))
       setProfile(null)
@@ -46,8 +41,7 @@ export default function PatientProfile() {
 
   const loadDoctors = async () => {
     try {
-      const res = await api.get('/patient/get-all-doctor')
-      setDoctors(res.data || [])
+      setDoctors((await getDoctors()) || [])
     } catch (err) {
       setError(errorText(err, 'Failed to load doctors'))
       setDoctors([])
@@ -64,7 +58,7 @@ export default function PatientProfile() {
     setError('')
     setSuccess('')
     try {
-      await api.post(`/patient/select-doctor/${doctorId}`)
+      await selectDoctorRequest(doctorId)
       await fetchProfile()
       setShowDoctors(false)
       setSuccess('Doctor assigned. You can upload your X-ray now.')
@@ -80,7 +74,7 @@ export default function PatientProfile() {
     setError('')
     setSuccess('')
     try {
-      await api.delete('/patient/remove-doctor')
+      await removeDoctorRequest()
       await fetchProfile()
       setSuccess('Doctor removed.')
     } catch (err) {
@@ -92,7 +86,7 @@ export default function PatientProfile() {
 
   const pickFile = (file) => {
     setUploadError('')
-    setUploadSuccess(false)
+    setUploadSuccess(null)
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     if (!file) {
       setSelectedFile(null)
@@ -115,14 +109,15 @@ export default function PatientProfile() {
 
     setUploading(true)
     setUploadError('')
-    setUploadSuccess(false)
+    setUploadSuccess(null)
 
     try {
-      await uploadXrayWithPendingResult(selectedFile)
+      const res = await uploadPatientXray(selectedFile)
       pickFile(null) // clears the selection (and any old message) first
       if (fileInputRef.current) fileInputRef.current.value = ''
       setSuccess('')
-      setUploadSuccess(true)
+      setUploadSuccess(res || {})
+      fetchProfile()
     } catch (err) {
       setUploadError(errorText(err, 'Failed to upload X-ray'))
     } finally {
@@ -181,7 +176,8 @@ export default function PatientProfile() {
               <Field label="Gender" value={p.gender} />
               <Field label="Phone" value={p.phone} />
               <Field label="Role" value={p.role} />
-              <Field label="Doctor" value={hasDoctor ? 'Assigned' : 'Not assigned'} />
+              <Field label="Doctor" value={hasDoctor ? (p.doctorName || 'Assigned') : 'Not assigned'} />
+              <Field label="Scans" value={p.reportCount ?? 0} />
             </div>
             {p.bloodGroup && (
               <div className="mx-6 mb-6 flex items-center justify-between rounded-base border-2 border-ink bg-cross-soft px-4 py-2">
@@ -208,7 +204,7 @@ export default function PatientProfile() {
                     <Stethoscope className="w-6 h-6" strokeWidth={2.5} />
                   </span>
                   <div className="min-w-0">
-                    <p className="font-black text-lg truncate">{myDoctor?.fullName || 'Your doctor'}</p>
+                    <p className="font-black text-lg truncate">{myDoctor?.fullName || p.doctorName || 'Your doctor'}</p>
                     <p className="text-sm text-black/65 truncate">
                       {[myDoctor?.specialization, myDoctor?.hospitalName].filter(Boolean).join(' · ') || `ID ${p.doctorId}`}
                     </p>
@@ -233,9 +229,9 @@ export default function PatientProfile() {
                 <Alert
                   type="success"
                   className="mt-4"
-                  action={<Link to={ROUTES.patientResults} className="nb-btn nb-btn-white nb-btn-sm">View report <ArrowRight className="w-3 h-3" /></Link>}
+                  action={<Link to={`${ROUTES.patientResults}${uploadSuccess.reportId ? `?report=${uploadSuccess.reportId}` : ''}`} className="nb-btn nb-btn-white nb-btn-sm">View report <ArrowRight className="w-3 h-3" /></Link>}
                 >
-                  X-ray analysed and report saved.
+                  X-ray analysed and report saved{uploadSuccess.anchorStatus === 'PENDING' ? ' (blockchain seal queued)' : ''}.
                 </Alert>
               )}
 
@@ -262,7 +258,7 @@ export default function PatientProfile() {
                 <span className="min-w-0">
                   <span className="block font-black">{selectedFile ? selectedFile.name : 'Drop an X-ray here or click to browse'}</span>
                   <span className="block text-xs text-black/60 mt-1">
-                    {selectedFile ? `${(selectedFile.size / 1024).toFixed(0)} KB · ready to analyse` : 'JPEG or PNG, frontal chest view'}
+                    {selectedFile ? `${(selectedFile.size / 1024).toFixed(0)} KB · ready to analyse` : 'JPEG or PNG, frontal chest view. Follow-up scans are added to your history.'}
                   </span>
                 </span>
                 <input
@@ -322,7 +318,7 @@ export default function PatientProfile() {
                       <Stethoscope className="w-5 h-5" />
                     </span>
                     <div className="flex-1 min-w-0">
-                      <p className="font-black truncate">{doc.fullName || 'Doctor'}</p>
+                      <p className="font-black truncate flex items-center gap-1.5">{doc.fullName || 'Doctor'} <BadgeCheck className="w-4 h-4 shrink-0" aria-label="Licence verified" /></p>
                       <p className="text-xs text-black/65">{doc.specialization} · {doc.experience} yrs</p>
                       <p className="text-xs text-black/65 flex items-center gap-1 truncate"><Building2 className="w-3 h-3" /> {doc.hospitalName}</p>
                     </div>
@@ -336,7 +332,7 @@ export default function PatientProfile() {
                     </button>
                   </div>
                 ))}
-                {doctors.length === 0 && <p className="text-sm font-semibold text-black/60">No doctors are registered yet.</p>}
+                {doctors.length === 0 && <p className="text-sm font-semibold text-black/60">No verified doctors are available yet.</p>}
               </div>
             </motion.div>
           </motion.div>

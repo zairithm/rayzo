@@ -1,281 +1,107 @@
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
-import api from './services/api'
-
+import { Suspense, lazy, useEffect, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { SESSION_EXPIRED_EVENT, clearSession, logoutRequest } from './services/api'
 import Layout from './components/Layout'
+import ServerWakeBanner from './components/ServerWakeBanner'
+import { PageLoader } from './components/ui'
+import { ROUTES, homeFor } from './utils/constants'
 
-import Product from './pages/Product'
-import Landing from './pages/Landing'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import Dashboard from './pages/Dashboard'
-import Upload from './pages/Upload'
-import Reports from './pages/Reports'
-import ReportView from './pages/ReportView'
-import PatientDashboard from './pages/PatientDashboard'
-import DoctorDashboard from './pages/DoctorDashboard'
-import PatientProfile from './pages/PatientProfile'
-import DoctorProfile from './pages/DoctorProfile'
-import PatientResults from './pages/PatientResults'
-import DoctorRequests from './pages/DoctorRequests'
-import DoctorReport from './pages/DoctorReport'
-import Translator from './components/Translator'
-import PricingPage from './pages/PricingPage'
+// Route-level code splitting: each page is its own chunk.
+const Landing = lazy(() => import('./pages/Landing'))
+const Product = lazy(() => import('./pages/Product'))
+const PricingPage = lazy(() => import('./pages/PricingPage'))
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const VerifyReport = lazy(() => import('./pages/VerifyReport'))
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
+const PatientDashboard = lazy(() => import('./pages/PatientDashboard'))
+const PatientProfile = lazy(() => import('./pages/PatientProfile'))
+const PatientResults = lazy(() => import('./pages/PatientResults'))
+const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'))
+const DoctorProfile = lazy(() => import('./pages/DoctorProfile'))
+const DoctorRequests = lazy(() => import('./pages/DoctorRequests'))
+const DoctorReport = lazy(() => import('./pages/DoctorReport'))
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
 
-import { ROUTES } from './utils/constants'
-
-function ProtectedRoute({ children }) {
+function readUser() {
   const token = localStorage.getItem('token')
-  if (!token) return <Navigate to={ROUTES.login} replace />
-  return children
-}
-
-function RoleGuard({ children, user, allowedRole }) {
-  const token = localStorage.getItem('token')
-  const role = user?.role ?? localStorage.getItem('role')
-  if (!token) return <Navigate to={ROUTES.login} replace />
-  if (role !== allowedRole) {
-    const fallback = role === 'PATIENT' ? ROUTES.patientDashboard : ROUTES.doctorDashboard
-    return <Navigate to={fallback} replace />
-  }
-  return children
+  const role = localStorage.getItem('role')
+  const fullName = localStorage.getItem('fullName')
+  return token && role ? { fullName, role } : null
 }
 
 export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
-
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(readUser)
 
+  // the API layer fires this when the refresh token is also expired / revoked
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    const role = localStorage.getItem('role')
-    const fullName = localStorage.getItem('fullName')
-    if (token && role && fullName) {
-      setUser({ fullName, role })
+    const onExpired = () => {
+      setUser(null)
+      navigate(`${ROUTES.login}?expired=1`, { replace: true })
     }
-  }, [])
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  }, [navigate])
 
-  const handleLogin = async (userData) => {
-    localStorage.setItem('token', userData.token)
-    localStorage.setItem('fullName', userData.fullName)
-    localStorage.setItem('role', userData.role)
-
-    const loggedUser = { fullName: userData.fullName, role: userData.role }
+  const handleLogin = (data) => {
+    const loggedUser = { fullName: data.fullName, role: data.role }
     setUser(loggedUser)
-
-    if (loggedUser.role === 'PATIENT') {
-      navigate(ROUTES.patientDashboard, { replace: true })
-    } else if (loggedUser.role === 'DOCTOR') {
-      navigate(ROUTES.doctorDashboard, { replace: true })
-    } else {
-      navigate(ROUTES.home, { replace: true })
-    }
+    navigate(homeFor(loggedUser.role), { replace: true })
   }
 
-  const handleRegister = async (data) => {
-    await api.post('/auth/register', data)
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('fullName')
-    localStorage.removeItem('role')
+  const handleLogout = async () => {
+    await logoutRequest()
+    clearSession()
     setUser(null)
     navigate(ROUTES.home)
   }
 
-  const getDashboardRedirect = () => {
-    const role = localStorage.getItem('role')
-    if (role === 'PATIENT') return ROUTES.patientDashboard
-    if (role === 'DOCTOR') return ROUTES.doctorDashboard
-    return ROUTES.dashboard
+  const guarded = (role, page) => {
+    if (!user) return <Navigate to={ROUTES.login} replace state={{ from: location.pathname }} />
+    if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />
+    return (
+      <Layout
+        user={user}
+        onLogout={handleLogout}
+        sidebarCollapsed={sidebarCollapsed}
+        onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
+      >
+        <Suspense fallback={<PageLoader label="Loading" />}>{page}</Suspense>
+      </Layout>
+    )
   }
 
   return (
-    <Routes location={location} key={location.pathname}>
-      <Route path="/product" element={<Product />} />
-      <Route path={ROUTES.home} element={<Landing />} />
-      <Route path={ROUTES.translator} element={<Translator />} />
-      <Route path={ROUTES.pricing} element={<PricingPage />} />
+    <>
+      <ServerWakeBanner />
+      <Suspense fallback={<PageLoader label="Loading" />}>
+        <Routes>
+          <Route path={ROUTES.home} element={<Landing />} />
+          <Route path={ROUTES.product} element={<Product />} />
+          <Route path={ROUTES.pricing} element={<PricingPage />} />
+          <Route path={ROUTES.verify} element={<VerifyReport />} />
+          <Route path={ROUTES.verifyEmail} element={<VerifyEmail />} />
+          <Route path={ROUTES.login} element={user ? <Navigate to={homeFor(user.role)} replace /> : <Login onLogin={handleLogin} />} />
+          <Route path={ROUTES.register} element={user ? <Navigate to={homeFor(user.role)} replace /> : <Register />} />
 
-      <Route
-        path={ROUTES.login}
-        element={
-          user ? (
-            <Navigate to={getDashboardRedirect()} replace />
-          ) : (
-            <Login onLogin={handleLogin} />
-          )
-        }
-      />
+          <Route path={ROUTES.patientDashboard} element={guarded('PATIENT', <PatientDashboard />)} />
+          <Route path={ROUTES.patientProfile} element={guarded('PATIENT', <PatientProfile />)} />
+          <Route path={ROUTES.patientResults} element={guarded('PATIENT', <PatientResults />)} />
 
-      <Route
-        path={ROUTES.register}
-        element={
-          user ? (
-            <Navigate to={getDashboardRedirect()} replace />
-          ) : (
-            <Register onRegister={handleRegister} />
-          )
-        }
-      />
+          <Route path={ROUTES.doctorDashboard} element={guarded('DOCTOR', <DoctorDashboard />)} />
+          <Route path={ROUTES.doctorProfile} element={guarded('DOCTOR', <DoctorProfile />)} />
+          <Route path={ROUTES.doctorRequests} element={guarded('DOCTOR', <DoctorRequests />)} />
+          <Route path={ROUTES.doctorReport} element={guarded('DOCTOR', <DoctorReport />)} />
 
-      {/* Patient routes */}
-      <Route
-        path={ROUTES.patientDashboard}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="PATIENT">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <PatientDashboard />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path={ROUTES.patientProfile}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="PATIENT">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <PatientProfile />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path={ROUTES.patientResults}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="PATIENT">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <PatientResults />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
+          <Route path={ROUTES.admin} element={guarded('ADMIN', <AdminDashboard />)} />
 
-      {/* Doctor routes */}
-      <Route
-        path={ROUTES.doctorDashboard}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="DOCTOR">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <DoctorDashboard />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path={ROUTES.doctorProfile}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="DOCTOR">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <DoctorProfile />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path={ROUTES.doctorRequests}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="DOCTOR">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <DoctorRequests />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path={ROUTES.doctorPatientDetail}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="DOCTOR">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <DoctorRequests />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path={ROUTES.doctorReport}
-        element={
-          <ProtectedRoute>
-            <RoleGuard user={user} allowedRole="DOCTOR">
-              <Layout
-                user={user}
-                onLogout={handleLogout}
-                sidebarCollapsed={sidebarCollapsed}
-                onSidebarToggle={() => setSidebarCollapsed((c) => !c)}
-              >
-                <DoctorReport />
-              </Layout>
-            </RoleGuard>
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Legacy dashboard (fallback) */}
-      <Route
-        path={ROUTES.dashboard}
-        element={
-          <ProtectedRoute>
-            <Navigate to={getDashboardRedirect()} replace />
-          </ProtectedRoute>
-        }
-      />
-      <Route path={ROUTES.upload} element={<Upload />} />
-      <Route path={ROUTES.reports} element={<Reports />} />
-      <Route path={ROUTES.reportView} element={<ReportView />} />
-
-      <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
-    </Routes>
+          <Route path="/dashboard" element={<Navigate to={user ? homeFor(user.role) : ROUTES.login} replace />} />
+          <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
+        </Routes>
+      </Suspense>
+    </>
   )
 }

@@ -17,7 +17,38 @@ spring:
 
 jwt:
   secret: ${JWT_SECRET}
-  expiration: ${JWT_EXPIRATION:86400000}
+  # access token: 30 minutes; the frontend renews it silently with the refresh token
+  expiration: ${JWT_EXPIRATION:1800000}
+  # refresh token: 7 days, rotated on every use, revoked on logout
+  refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+
+# frontend origins allowed by CORS, comma separated; wildcards allowed (https://*.vercel.app)
+cors:
+  allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173}
+
+rayzo:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  admin:
+    # the admin account is created at startup from these (admins cannot self-register)
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+    name: ${ADMIN_NAME:Rayzo Admin}
+  doctors:
+    # true skips the admin licence check (demo only)
+    auto-approve: ${DOCTOR_AUTO_APPROVE:false}
+  mail:
+    # e-mail is optional: set SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME,
+    # SPRING_MAIL_PASSWORD (+ SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true) and MAIL_FROM
+    from: ${MAIL_FROM:}
+    notify: ${MAIL_NOTIFY:true}
+    verify-email: ${MAIL_VERIFY_EMAIL:true}
+
+rate-limit:
+  login-per-ip: ${RATE_LIMIT_LOGIN_PER_IP:20}            # per 15 minutes
+  failed-login-per-email: ${RATE_LIMIT_FAILED_LOGIN:5}   # per 15 minutes
+  register-per-ip: ${RATE_LIMIT_REGISTER_PER_IP:10}      # per hour
+  upload-per-user: ${RATE_LIMIT_UPLOAD_PER_USER:15}      # per hour
+  public-per-ip: ${RATE_LIMIT_PUBLIC_PER_IP:60}          # per minute
 
 # FastAPI inference service
 ai:
@@ -36,6 +67,9 @@ blockchain:
   enabled: ${BLOCKCHAIN_ENABLED:true}
   # true (default, report section 3.10): a report that could not be anchored is NOT saved
   required: ${BLOCKCHAIN_REQUIRED:true}
+  # with required=false, unanchored reports are saved as PENDING and retried by this queue
+  retry-interval-ms: ${BLOCKCHAIN_RETRY_INTERVAL_MS:60000}
+  retry-max-attempts: ${BLOCKCHAIN_RETRY_MAX_ATTEMPTS:30}
 
 springdoc:
   swagger-ui:

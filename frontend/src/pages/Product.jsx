@@ -31,10 +31,10 @@ const AI_STEPS = [
 ]
 
 const TEAM = [
-  { name: 'Aviral Vishwakarma', role: 'Frontend & backend integration', img: '/images/team1.png', github: 'https://github.com/aviralVishwakarma', linkedin: 'https://www.linkedin.com/in/aviralvishwakarma/', tone: 'bg-main' },
-  { name: 'Sahil Chaturvedi', role: 'Backend engineer', img: '/images/team2.png', tone: 'bg-mint' },
+  { name: 'Aviral Vishwakarma', role: 'Frontend & backend integration', img: '/images/team1.webp', github: 'https://github.com/aviralVishwakarma', linkedin: 'https://www.linkedin.com/in/aviralvishwakarma/', tone: 'bg-main' },
+  { name: 'Sahil Chaturvedi', role: 'Backend engineer', img: '/images/team2.webp', tone: 'bg-mint' },
   { name: 'Avatansh Mishra', role: 'ML engineer', img: null, tone: 'bg-amber' },
-  { name: 'MO Zaid', role: 'ML & blockchain engineer', img: '/images/team4.png', tone: 'bg-cross' },
+  { name: 'MO Zaid', role: 'ML & blockchain engineer', img: '/images/team4.webp', tone: 'bg-cross' },
 ]
 
 function SectionTitle({ kicker, children }) {

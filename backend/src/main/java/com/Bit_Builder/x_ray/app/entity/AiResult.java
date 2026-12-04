@@ -44,6 +44,8 @@ public class AiResult {
     private List<String> detectedDiseases;            // classes above 0.5 (excluding No Finding)
     private boolean uncertaintyFlag;                  // true when confidence level is Low
     private String warning;
+    @JsonAlias("input_check")
+    private Map<String, Object> inputCheck;          // chest X-ray heuristic: score, reasons
 
     private String reportHash;                        // SHA-256 anchored on Solana
 
@@ -59,5 +61,13 @@ public class AiResult {
 
         @JsonAlias("rib_edges")
         private String ribEdges;
+        // Grad-CAM colour map with an alpha channel, at the X-ray's aspect ratio - overlaid in the UI
+        private String heatmap;
+        @JsonAlias("heatmap_width")
+        private Integer heatmapWidth;
+        @JsonAlias("heatmap_height")
+        private Integer heatmapHeight;
+        @JsonAlias("heatmap_label")
+        private String heatmapLabel;
     }
 }

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Eye, EyeOff, LogIn } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ROUTES } from '../utils/constants'
-import api from '../services/api'
+import { errorMessage, login, saveSession } from '../services/api'
 import AuthShell from '../components/AuthShell'
 import { Alert, Spinner } from '../components/ui'
 
@@ -13,6 +13,8 @@ export default function Login({ onLogin }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const expired = params.get('expired') === '1'
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -20,32 +22,12 @@ export default function Login({ onLogin }) {
     setLoading(true)
 
     try {
-      const res = await api.post('/auth/log-in', { email, password })
-      const data = res.data
-
-      const token = data.token
-      const fullName = data.fullName ?? data.user?.fullName ?? 'User'
-      const role = data.role ?? data.user?.role ?? 'PATIENT'
-
-      localStorage.setItem('token', token)
-      localStorage.setItem('fullName', fullName)
-      localStorage.setItem('role', role)
-
-      if (onLogin) {
-        onLogin({ token, fullName, role })
-      } else if (role === 'PATIENT') {
-        navigate('/patient/dashboard', { replace: true })
-      } else if (role === 'DOCTOR') {
-        navigate('/doctor/dashboard', { replace: true })
-      } else {
-        navigate('/dashboard', { replace: true })
-      }
+      const data = await login(email, password)
+      saveSession(data)
+      if (onLogin) onLogin(data)
+      else navigate('/', { replace: true })
     } catch (err) {
-      const msg = err.response?.data
-      setError(
-        (typeof msg === 'string' && msg) || msg?.message ||
-          (err.response ? 'Invalid email or password' : 'Cannot reach the server. Please try again.'),
-      )
+      setError(errorMessage(err, 'Invalid e-mail or password'))
     } finally {
       setLoading(false)
     }
@@ -66,6 +48,7 @@ export default function Login({ onLogin }) {
       }
     >
       <form onSubmit={handleSubmit} className="space-y-5">
+        {expired && !error && <Alert type="warning">Your session expired. Please log in again.</Alert>}
         {error && <Alert type="error">{error}</Alert>}
 
         <div>

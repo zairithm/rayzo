@@ -1,6 +1,8 @@
 package com.Bit_Builder.x_ray.app.Filter;
 
+import com.Bit_Builder.x_ray.app.security.JsonAuthEntryPoint;
 import com.Bit_Builder.x_ray.app.utils.JwtUtil;
+import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,28 +28,26 @@ public class JwtFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        String authorizationHeader = request.getHeader("Authorization");
-        String email = null;
-        String jwt = null;
-        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
-            jwt = authorizationHeader.substring(7);
+        String header = request.getHeader("Authorization");
+        if (header != null && header.startsWith("Bearer ")) {
+            String jwt = header.substring(7);
             try {
-                email = jwtUtil.extractEmail(jwt);
-            } catch (Exception e) {
-                // expired / malformed / tampered token -> treat as unauthenticated
-                email = null;
-            }
-        }
-        if (email != null) {
-            try {
+                String email = jwtUtil.extractEmail(jwt);
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
                 if (jwtUtil.validateToken(jwt, userDetails)) {
-                    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(auth);
+                } else {
+                    request.setAttribute(JsonAuthEntryPoint.TOKEN_ERROR_ATTR, "invalid");
                 }
+            } catch (ExpiredJwtException e) {
+                // the entry point answers 401 TOKEN_EXPIRED, the frontend then uses its refresh token
+                request.setAttribute(JsonAuthEntryPoint.TOKEN_ERROR_ATTR, "expired");
             } catch (Exception e) {
-                // unknown user or invalid token -> leave the request unauthenticated
+                // malformed / tampered token or unknown user -> unauthenticated
+                request.setAttribute(JsonAuthEntryPoint.TOKEN_ERROR_ATTR, "invalid");
             }
         }
         filterChain.doFilter(request, response);

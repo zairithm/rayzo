@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { BadgeCheck, Stethoscope } from 'lucide-react'
-import api from '../services/api'
+import { errorMessage, getMyProfile } from '../services/api'
 import { fadeInUp, stagger } from '../animations/motionVariants'
 import { Alert, Field, PageHeader, PageLoader } from '../components/ui'
 
@@ -14,10 +14,9 @@ export default function DoctorProfile() {
     setLoading(true)
     setError('')
     try {
-      const res = await api.get('/user/my-profile')
-      setProfile(res.data)
+      setProfile(await getMyProfile())
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load profile')
+      setError(errorMessage(err, 'Failed to load profile'))
     } finally {
       setLoading(false)
     }
@@ -55,7 +54,13 @@ export default function DoctorProfile() {
               <span className="w-24 h-24 rounded-base bg-mint border-2 border-ink flex items-center justify-center shadow-[var(--shadow-nb-sm)]">
                 <Stethoscope className="w-12 h-12" strokeWidth={2.2} />
               </span>
-              <span className="nb-badge bg-mint-soft"><BadgeCheck className="w-3.5 h-3.5" /> Doctor</span>
+              {p.verificationStatus === 'APPROVED' ? (
+                <span className="nb-badge bg-mint-soft"><BadgeCheck className="w-3.5 h-3.5" /> Licence verified</span>
+              ) : (
+                <span className={`nb-badge ${p.verificationStatus === 'REJECTED' ? 'bg-cross-soft' : 'bg-amber-soft'}`}>
+                  {p.verificationStatus === 'REJECTED' ? 'Licence rejected' : 'Verification pending'}
+                </span>
+              )}
             </div>
             <div className="flex-1 min-w-0">
               <h2 className="text-2xl truncate">{name}</h2>

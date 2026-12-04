@@ -13,6 +13,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Short-lived access tokens. Long-lived refresh tokens are opaque and live in MongoDB. */
 @Component
 public class JwtUtil {
     @Value("${jwt.secret}")
@@ -25,9 +26,12 @@ public class JwtUtil {
         return Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
     }
 
+    public long getExpirationMillis() {
+        return EXPIRATION;
+    }
+
     public String extractEmail(String token) {
-        Claims claims = extractAllClaims(token);
-        return claims.getSubject();
+        return extractAllClaims(token).getSubject();
     }
 
     public Date extractExpiration(String token) {
@@ -45,30 +49,28 @@ public class JwtUtil {
     public String generateToken(String email, String role) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
-        return createToken(claims, email);
+        claims.put("typ", "access");
+        return Jwts.builder()
+                .claims(claims)
+                .subject(email)
+                .header().empty().add("typ", "JWT")
+                .and()
+                .issuedAt(new Date(System.currentTimeMillis()))
+                .expiration(new Date(System.currentTimeMillis() + EXPIRATION))
+                .signWith(getSigningKey())
+                .compact();
     }
 
     public Boolean isTokenExpired(String token) {
         return extractExpiration(token).before(new Date());
     }
 
-    private String createToken(Map<String, Object> claims, String subject) {
-        return Jwts.builder()
-                .claims(claims)
-                .subject(subject)
-                .header().empty().add("typ", "JWT")
-                .and()
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis()+EXPIRATION))
-                .signWith(getSigningKey())
-                .compact();
-    }
     public Boolean validateToken(String token, UserDetails userDetails) {
-        // in JwtUtil
-        String username = extractEmail(token);
-        return (username.equals(userDetails.getUsername())
-                && !isTokenExpired(token));
-
+        Claims claims = extractAllClaims(token);
+        Object typ = claims.get("typ");
+        return claims.getSubject().equals(userDetails.getUsername())
+                && (typ == null || "access".equals(typ))
+                && !claims.getExpiration().before(new Date());
     }
 
     public String extractRole(String token) {

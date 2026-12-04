@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Stethoscope, UserRound, UserPlus } from 'lucide-react'
-import api from '../services/api'
+import { Check, Stethoscope, UserRound, UserPlus, X } from 'lucide-react'
+import { errorMessage, register } from '../services/api'
 import { ROUTES } from '../utils/constants'
+import { passwordChecks } from '../utils/password'
 import AuthShell from '../components/AuthShell'
 import { Alert, Spinner } from '../components/ui'
 
@@ -21,7 +22,7 @@ export default function Register() {
   const [role, setRole] = useState('PATIENT')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState(null)
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -76,15 +77,16 @@ export default function Register() {
         }
       }
 
-      await api.post('/auth/register', payload)
-      setDone(true)
+      setDone((await register(payload)) || {})
     } catch (err) {
-      const msg = err?.response?.data
-      setError((typeof msg === 'string' && msg) || msg?.message || 'Registration failed')
+      setError(errorMessage(err, 'Registration failed'))
     } finally {
       setLoading(false)
     }
   }
+
+  const checks = passwordChecks(formData.password, formData.email)
+  const passwordOk = checks.every((c) => c.ok)
 
   const footer = (
     <>
@@ -97,8 +99,14 @@ export default function Register() {
     return (
       <AuthShell tab="Registration · complete" title="You're registered" footer={null}>
         <Alert type="success">
-          Account created for <span className="font-mono-id">{formData.email}</span>. You can log in now.
+          Account created for <span className="font-mono-id">{formData.email}</span>.
+          {done.emailVerificationRequired ? ' Check your inbox and click the confirmation link before logging in.' : ' You can log in now.'}
         </Alert>
+        {done.doctorPendingApproval && (
+          <Alert type="info" className="mt-4">
+            An administrator will verify your licence number. Patients can choose you once it is approved — you’ll get a notification.
+          </Alert>
+        )}
         <Link to={ROUTES.login} className="nb-btn nb-btn-red w-full py-3 mt-6 text-base">Go to log in</Link>
       </AuthShell>
     )
@@ -131,7 +139,16 @@ export default function Register() {
 
         <Input label="Full name" name="fullName" value={formData.fullName} onChange={handleChange} placeholder={role === 'DOCTOR' ? 'Dr. A. Sharma' : 'Your full name'} required />
         <Input label="Email" name="email" type="email" value={formData.email} onChange={handleChange} placeholder="you@example.com" autoComplete="email" required />
-        <Input label="Password" name="password" type="password" value={formData.password} onChange={handleChange} placeholder="At least 6 characters" autoComplete="new-password" required />
+        <div>
+          <Input label="Password" name="password" type="password" value={formData.password} onChange={handleChange} placeholder="8+ characters, a letter and a number" autoComplete="new-password" required aria-describedby="pw-rules" />
+          <ul id="pw-rules" className="mt-2 flex flex-wrap gap-1.5" aria-live="polite">
+            {checks.map((c) => (
+              <li key={c.label} className={`nb-badge normal-case tracking-normal text-[11px] ${c.ok ? 'bg-mint-soft' : 'bg-white text-black/55'}`}>
+                {c.ok ? <Check className="w-3 h-3" strokeWidth={3} /> : <X className="w-3 h-3" />} {c.label}
+              </li>
+            ))}
+          </ul>
+        </div>
 
         {role === 'PATIENT' && (
           <div className="pt-2 border-t-2 border-dashed border-ink/30 space-y-4">
@@ -142,6 +159,7 @@ export default function Register() {
                 <select id="gender" name="gender" value={formData.gender} onChange={handleChange} className="nb-input">
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
+                  <option value="TRANSGENDER">Transgender</option>
                   <option value="OTHER">Other</option>
                 </select>
               </div>
@@ -163,7 +181,7 @@ export default function Register() {
           <div className="pt-2 border-t-2 border-dashed border-ink/30 space-y-4">
             <Input label="Specialization" name="specialization" value={formData.specialization} onChange={handleChange} placeholder="Radiology" required />
             <div className="grid grid-cols-2 gap-3">
-              <Input label="Licence no." name="licenceNumber" value={formData.licenceNumber} onChange={handleChange} required />
+              <Input label="Licence / reg. no." name="licenceNumber" value={formData.licenceNumber} onChange={handleChange} placeholder="e.g. MCI-123456" pattern="[A-Za-z0-9][A-Za-z0-9\/\-. ]{3,29}" title="4-30 letters, digits, / - ." required />
               <Input label="Experience (yrs)" name="experience" type="number" min="0" value={formData.experience} onChange={handleChange} required />
             </div>
             <Input label="Hospital" name="hospitalName" value={formData.hospitalName} onChange={handleChange} required />
@@ -171,7 +189,11 @@ export default function Register() {
           </div>
         )}
 
-        <button type="submit" disabled={loading} className="nb-btn nb-btn-red w-full py-3 text-base">
+        {role === 'DOCTOR' && (
+          <p className="text-xs font-semibold text-black/60">Your licence is checked by an administrator before patients can choose you.</p>
+        )}
+
+        <button type="submit" disabled={loading || !passwordOk} className="nb-btn nb-btn-red w-full py-3 text-base">
           {loading ? <><Spinner /> Registering...</> : <><UserPlus className="w-5 h-5" strokeWidth={2.5} /> Register</>}
         </button>
       </form>

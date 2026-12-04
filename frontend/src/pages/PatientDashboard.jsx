@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, Check, FileText, ScanLine, Stethoscope } from 'lucide-react'
 import { ROUTES } from '../utils/constants'
 import { fadeInUp, stagger } from '../animations/motionVariants'
-import api from '../services/api'
+import { getMyLatestReport, getMyProfile } from '../services/api'
 import SeverityBadge from '../components/SeverityBadge'
 import StatusBadge from '../components/StatusBadge'
 import { Alert, IconTile, PageHeader } from '../components/ui'
@@ -17,10 +17,10 @@ export default function PatientDashboard() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.allSettled([api.get('/user/my-profile'), api.get('/patient/my-report')]).then(([p, r]) => {
+    Promise.allSettled([getMyProfile(), getMyLatestReport()]).then(([p, r]) => {
       if (cancelled) return
-      setProfile(p.status === 'fulfilled' ? p.value.data : null)
-      setReport(r.status === 'fulfilled' ? r.value.data : null)
+      setProfile(p.status === 'fulfilled' ? p.value : null)
+      setReport(r.status === 'fulfilled' ? r.value : null)
       setLoaded(true)
     })
     return () => {
@@ -30,12 +30,12 @@ export default function PatientDashboard() {
 
   const hasDoctor = !!profile?.doctorId
   const hasReport = !!report
-  const reviewed = report?.status === 'REVIEWED'
+  const reviewed = !!report?.signed
 
   const steps = [
     { done: hasDoctor, title: 'Choose your doctor', text: 'Pick the doctor who will review your scan.', to: ROUTES.patientProfile, cta: 'Choose doctor' },
     { done: hasReport, title: 'Upload your chest X-ray', text: 'JPEG or PNG. The AI analysis takes a few seconds.', to: ROUTES.patientProfile, cta: 'Upload X-ray' },
-    { done: reviewed, title: 'Doctor review', text: 'Your doctor adds a diagnosis and notes to the AI report.', to: ROUTES.patientResults, cta: 'View report' },
+    { done: reviewed, title: 'Doctor review & signature', text: 'Your doctor adds a diagnosis and signs the report — the signature is sealed on the blockchain.', to: ROUTES.patientResults, cta: 'View report' },
   ]
   const current = steps.findIndex((s) => !s.done)
 
@@ -83,7 +83,7 @@ export default function PatientDashboard() {
               <div className="flex items-center gap-3">
                 <IconTile icon={FileText} color="bg-violet-soft" />
                 <div>
-                  <p className="nb-kicker">Latest report</p>
+                  <p className="nb-kicker">Latest report{profile?.reportCount > 1 ? ` · ${profile.reportCount} scans` : ''}</p>
                   <p className="font-black">{hasReport ? (report.aiResult?.priority || '—') + ' priority' : 'No report yet'}</p>
                 </div>
               </div>

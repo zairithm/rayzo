@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, X, LogOut, Stethoscope, UserRound } from 'lucide-react'
-import { ROUTES } from '../utils/constants'
+import { Menu, X, LogOut, ShieldCheck, Stethoscope, UserRound } from 'lucide-react'
+import { ROUTES, homeFor } from '../utils/constants'
 import NavbarProButton from './NavbarProButton'
+import NotificationBell from './NotificationBell'
 import { Logo } from './ui'
 
 export function getNavLinks(role) {
@@ -10,8 +11,11 @@ export function getNavLinks(role) {
     return [
       { to: ROUTES.patientDashboard, label: 'Dashboard' },
       { to: ROUTES.patientProfile, label: 'Profile & Upload' },
-      { to: ROUTES.patientResults, label: 'My Report' },
+      { to: ROUTES.patientResults, label: 'My Reports' },
     ]
+  }
+  if (role === 'ADMIN') {
+    return [{ to: ROUTES.admin, label: 'Admin panel' }]
   }
   if (role === 'DOCTOR') {
     return [
@@ -23,12 +27,6 @@ export function getNavLinks(role) {
   return []
 }
 
-function homeFor(role) {
-  if (role === 'PATIENT') return ROUTES.patientDashboard
-  if (role === 'DOCTOR') return ROUTES.doctorDashboard
-  return ROUTES.home
-}
-
 export default function Navbar({ user, onLogout }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
@@ -37,6 +35,7 @@ export default function Navbar({ user, onLogout }) {
   const fullName = user?.fullName ?? localStorage.getItem('fullName')
   const links = getNavLinks(role)
   const isDoctor = role === 'DOCTOR'
+  const isAdmin = role === 'ADMIN'
 
   return (
     <nav className="fixed top-0 inset-x-0 z-50 bg-white border-b-2 border-ink">
@@ -65,11 +64,12 @@ export default function Navbar({ user, onLogout }) {
             </div>
 
             <div className="hidden md:flex items-center gap-3">
+              <NotificationBell />
               <span
-                className={`nb-badge ${isDoctor ? 'bg-mint' : 'bg-main-soft'} normal-case tracking-normal text-xs py-1`}
-                title={isDoctor ? 'Signed in as doctor' : 'Signed in as patient'}
+                className={`nb-badge ${isDoctor ? 'bg-mint' : isAdmin ? 'bg-violet-soft' : 'bg-main-soft'} normal-case tracking-normal text-xs py-1`}
+                title={isDoctor ? 'Signed in as doctor' : isAdmin ? 'Signed in as admin' : 'Signed in as patient'}
               >
-                {isDoctor ? <Stethoscope className="w-3.5 h-3.5" /> : <UserRound className="w-3.5 h-3.5" />}
+                {isDoctor ? <Stethoscope className="w-3.5 h-3.5" /> : isAdmin ? <ShieldCheck className="w-3.5 h-3.5" /> : <UserRound className="w-3.5 h-3.5" />}
                 {isDoctor && !/^dr\.?\s/i.test(fullName || '') ? `Dr. ${fullName}` : fullName}
               </span>
               <NavbarProButton />
@@ -78,6 +78,7 @@ export default function Navbar({ user, onLogout }) {
               </button>
             </div>
 
+            <div className="md:hidden ml-auto"><NotificationBell /></div>
             <button
               onClick={() => setMobileOpen((o) => !o)}
               className="md:hidden nb-btn nb-btn-white nb-btn-sm"

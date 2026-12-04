@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronRight, ImageUp, RefreshCw, Search } from 'lucide-react'
-import { getDoctorQueue, uploadDoctorXray } from '../services/api'
+import { errorMessage, getDoctorQueue, uploadDoctorXray } from '../services/api'
 import SeverityBadge from '../components/SeverityBadge'
 import StatusBadge from '../components/StatusBadge'
 import XrayUploadModal from '../components/XrayUploadModal'
@@ -19,7 +19,7 @@ const STRIPE = {
 
 function PatientRow({ patient, onOpen, onUpload }) {
   const report = patient.report
-  const priority = String(report?.aiResult?.priority || '').toUpperCase()
+  const priority = String(report?.priority || '').toUpperCase()
 
   return (
     <motion.li variants={fadeInUp} className="nb-card flex overflow-hidden">
@@ -33,6 +33,7 @@ function PatientRow({ patient, onOpen, onUpload }) {
             <p className="font-black truncate">{patient.fullName || patient.name}</p>
             <p className="text-xs font-semibold text-black/60">
               {[patient.age != null && `${patient.age} y`, patient.gender, patient.bloodGroup].filter(Boolean).join(' · ')}
+              {patient.reportCount > 1 && ` · ${patient.reportCount} scans`}
             </p>
           </div>
         </div>
@@ -43,7 +44,7 @@ function PatientRow({ patient, onOpen, onUpload }) {
               <PriorityBadge priority={priority} />
               <SeverityBadge severity={report.severity} showLabel={false} />
               <StatusBadge status={report.status} showLabel={false} />
-              {(report.aiResult?.detectedDiseases || []).map((d) => (
+              {(report.detectedDiseases || []).map((d) => (
                 <span key={d} className="nb-badge bg-white normal-case tracking-normal">{d}</span>
               ))}
             </>
@@ -54,11 +55,9 @@ function PatientRow({ patient, onOpen, onUpload }) {
 
         <div className="flex items-center gap-2 md:justify-end">
           {report && <span className="hidden xl:block text-xs font-semibold text-black/55 mr-2">{formatDateTime(report.uploadedAt)}</span>}
-          {!report && (
-            <button type="button" onClick={() => onUpload(patient)} className="nb-btn nb-btn-white nb-btn-sm">
-              <ImageUp className="w-3.5 h-3.5" /> Upload X-ray
-            </button>
-          )}
+          <button type="button" onClick={() => onUpload(patient)} className="nb-btn nb-btn-white nb-btn-sm" title={report ? 'Upload a follow-up X-ray' : 'Upload X-ray'}>
+            <ImageUp className="w-3.5 h-3.5" /> {report ? 'New scan' : 'Upload X-ray'}
+          </button>
           <button type="button" onClick={() => onOpen(patient.id)} className="nb-btn nb-btn-sm">
             Open case <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -98,7 +97,7 @@ export default function DoctorRequests() {
     try {
       setPatients(await getDoctorQueue())
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load patients. Please try again.')
+      setError(errorMessage(err, 'Failed to load patients. Please try again.'))
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -119,8 +118,7 @@ export default function DoctorRequests() {
       setUploadingPatient(null)
       await loadPatients()
     } catch (err) {
-      const d = err?.response?.data
-      showToast('error', (typeof d === 'string' && d) || d?.message || 'Failed to upload X-ray. Please try again.')
+      showToast('error', errorMessage(err, 'Failed to upload X-ray. Please try again.'))
     } finally {
       setUploading(false)
     }
@@ -130,7 +128,7 @@ export default function DoctorRequests() {
     const q = query.trim().toLowerCase()
     return patients.filter((p) => {
       if (q && !(p.fullName || '').toLowerCase().includes(q)) return false
-      const pr = String(p.report?.aiResult?.priority || '').toUpperCase()
+      const pr = String(p.report?.priority || '').toUpperCase()
       if (filter === 'todo') return p.report && p.report.status !== 'REVIEWED'
       if (filter === 'urgent') return pr === 'HIGH' || pr === 'CRITICAL'
       if (filter === 'noxray') return !p.report

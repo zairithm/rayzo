@@ -7,7 +7,7 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     plan: free
-    healthCheckPath: /v3/api-docs
+    healthCheckPath: /public/health
     envVars:
       - key: MONGODB_URI
         sync: false            # MongoDB Atlas connection string
@@ -17,6 +17,21 @@ services:
         sync: false            # e.g. https://<your-hf-user>-rayzo-ai.hf.space
       - key: SOLANA_PRIVATE_KEY
         sync: false            # devnet wallet: JSON array from ~/.config/solana/id.json
+      - key: CORS_ORIGINS
+        sync: false            # the frontend URL, e.g. https://rayzo-frontend.onrender.com
+      - key: FRONTEND_URL
+        sync: false            # same URL - used in e-mail links
+      - key: ADMIN_EMAIL
+        sync: false            # admin account created at startup
+      - key: ADMIN_PASSWORD
+        sync: false            # 8+ chars, a letter and a digit, not containing the e-mail name
+      - key: BLOCKCHAIN_REQUIRED
+        value: "true"          # false = save reports while Solana is down and retry the seal later
+      - key: DOCTOR_AUTO_APPROVE
+        value: "false"         # true skips the admin licence check (demo only)
+      # optional e-mail (notifications + address confirmation):
+      # SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD,
+      # SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true, MAIL_FROM
 
   - type: web
     name: rayzo-frontend

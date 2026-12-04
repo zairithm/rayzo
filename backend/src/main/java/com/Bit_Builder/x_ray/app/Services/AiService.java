@@ -1,12 +1,9 @@
 package com.Bit_Builder.x_ray.app.Services;
 
 import com.Bit_Builder.x_ray.app.entity.AiResult;
-import com.Bit_Builder.x_ray.app.entity.XRayReport;
-import com.Bit_Builder.x_ray.app.enums.Severity;
-import com.Bit_Builder.x_ray.app.enums.Status;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.bson.types.ObjectId;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -17,43 +14,65 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/** Client of the FastAPI inference service plus the first, cheap checks on an uploaded file. */
 @Service
 @Slf4j
 public class AiService {
 
     private static final Set<String> ALLOWED_TYPES = Set.of("image/jpeg", "image/jpg", "image/png");
+    private static final int MIN_SIDE = 128;
+
+    public record CheckedImage(byte[] bytes, String contentType, String filename, int width, int height) {}
 
     @Value("${ai.url}")
     private String aiUrl;
 
-    @Autowired
-    private BlockchainService blockchainService;
-
     private final RestTemplate restTemplate;
+    private final RestTemplate healthTemplate;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     public AiService() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(30_000);
         factory.setReadTimeout(300_000); // first call can hit a cold-starting AI host + LLM
         this.restTemplate = new RestTemplate(factory);
+
+        SimpleClientHttpRequestFactory quick = new SimpleClientHttpRequestFactory();
+        quick.setConnectTimeout(5_000);
+        quick.setReadTimeout(8_000);
+        this.healthTemplate = new RestTemplate(quick);
     }
 
     String baseUrl() {
         return aiUrl.replaceAll("/+$", "").replaceAll("/predict$", "");
     }
 
-    public void validateImage(MultipartFile file) {
+    private static boolean isJpeg(byte[] b) {
+        return b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF;
+    }
+
+    private static boolean isPng(byte[] b) {
+        return b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+    }
+
+    /**
+     * Type, magic bytes, decodability and minimum size. The "is this a chest X-ray?" heuristic runs in
+     * the AI service, which answers 422 when the image does not look like one.
+     */
+    public CheckedImage validateImage(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Please choose an X-ray image to upload");
         }
@@ -61,17 +80,47 @@ public class AiService {
         if (!ALLOWED_TYPES.contains(type)) {
             throw new IllegalArgumentException("Only JPEG or PNG chest X-ray images are accepted");
         }
+        byte[] bytes = file.getBytes();
+        boolean png = isPng(bytes);
+        if (!png && !isJpeg(bytes)) {
+            throw new IllegalArgumentException("The file is not a valid JPEG or PNG image");
+        }
+        BufferedImage img;
+        try {
+            img = ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (Exception e) {
+            img = null;
+        }
+        if (img == null) {
+            throw new IllegalArgumentException("The image could not be read - it may be damaged");
+        }
+        if (img.getWidth() < MIN_SIDE || img.getHeight() < MIN_SIDE) {
+            throw new IllegalArgumentException("The image is too small (" + img.getWidth() + "x" + img.getHeight()
+                    + "). Please upload the original X-ray, at least " + MIN_SIDE + " px on each side.");
+        }
+        String filename = file.getOriginalFilename() == null ? (png ? "xray.png" : "xray.jpg") : file.getOriginalFilename();
+        return new CheckedImage(bytes, png ? "image/png" : "image/jpeg", filename, img.getWidth(), img.getHeight());
     }
 
-    public AiResult analyzeXray(MultipartFile file) throws IOException {
-        byte[] bytes = file.getBytes();
-        String filename = file.getOriginalFilename() == null ? "xray.jpg" : file.getOriginalFilename();
+    /** Reads FastAPI's {"detail": "..."} (or {"detail": {"message": ...}}) error body. */
+    String errorDetail(String body) {
+        try {
+            JsonNode node = mapper.readTree(body);
+            JsonNode detail = node.path("detail");
+            if (detail.isTextual()) return detail.asText();
+            if (detail.has("message")) return detail.get("message").asText();
+        } catch (Exception ignored) {
+            // not JSON
+        }
+        return body == null || body.isBlank() ? "unknown error" : body;
+    }
 
+    public AiResult analyzeXray(CheckedImage image) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("file", new ByteArrayResource(bytes) {
+        body.add("file", new ByteArrayResource(image.bytes()) {
             @Override
             public String getFilename() {
-                return filename;
+                return image.filename();
             }
         });
 
@@ -88,9 +137,23 @@ public class AiService {
             enrich(result);
             return result;
         } catch (RestClientResponseException e) {
-            throw new IllegalStateException("AI service rejected the image: " + e.getResponseBodyAsString(), e);
-        } catch (org.springframework.web.client.ResourceAccessException e) {
-            throw new IllegalStateException("AI service is unavailable, please try again shortly", e);
+            String detail = errorDetail(e.getResponseBodyAsString());
+            if (e.getStatusCode().value() == 422 || e.getStatusCode().value() == 400) {
+                throw new IllegalArgumentException(detail, e);
+            }
+            throw new IllegalStateException("AI service error: " + detail, e);
+        } catch (ResourceAccessException e) {
+            throw new IllegalStateException("AI service is unavailable (it may be waking up) - please try again in a minute", e);
+        }
+    }
+
+    /** True when the AI service answers /health. */
+    public boolean healthy() {
+        try {
+            ResponseEntity<String> r = healthTemplate.getForEntity(baseUrl() + "/health", String.class);
+            return r.getStatusCode().is2xxSuccessful();
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -103,8 +166,14 @@ public class AiService {
         result.setDetectedDiseases(detected);
         boolean low = "Low".equalsIgnoreCase(result.getConfidenceLevel());
         result.setUncertaintyFlag(low);
-        if (low) {
+        Object w = result.getInputCheck() == null ? null : result.getInputCheck().get("warning");
+        String inputWarning = w instanceof String s && !s.isBlank() ? s : null;
+        if (low && inputWarning != null) {
+            result.setWarning("Low model confidence - interpret with caution. " + inputWarning);
+        } else if (low) {
             result.setWarning("Low model confidence - interpret with caution.");
+        } else if (inputWarning != null) {
+            result.setWarning(inputWarning);
         }
     }
 
@@ -117,27 +186,5 @@ public class AiService {
             case "MEDIUM" -> "MILD";
             default -> "NORMAL";
         };
-    }
-
-    /**
-     * Full pipeline shared by patient and doctor uploads:
-     * validate -> AI analysis -> severity -> SHA-256 -> Solana anchor -> report object (not yet saved).
-     */
-    public XRayReport analyzeAndBuildReport(MultipartFile file, String patientId, String doctorId) throws IOException {
-        validateImage(file);
-        AiResult aiResult = analyzeXray(file);
-
-        XRayReport report = new XRayReport();
-        report.setId(new ObjectId().toHexString()); // id is part of the hash, so assign it up-front
-        report.setPatientId(patientId);
-        report.setDoctorId(doctorId);
-        report.setAiResult(aiResult);
-        report.setSeverity(Severity.valueOf(determineSeverity(aiResult.getPriority())));
-        report.setStatus(Status.ANALYZED);
-        report.setUploadedAt(LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS));
-
-        aiResult.setReportHash(blockchainService.computeReportHash(report));
-        blockchainService.anchor(report);
-        return report;
     }
 }

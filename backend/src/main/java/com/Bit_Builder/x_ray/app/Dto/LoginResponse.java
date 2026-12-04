@@ -8,7 +8,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LoginResponse {
-    private String token;
+    private String token;           // short-lived access token (JWT)
     private String role;
     private String fullName;
+    private String refreshToken;    // long-lived, rotated on every /auth/refresh
+    private long expiresIn;         // access token lifetime in seconds
 }
