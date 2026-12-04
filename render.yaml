@@ -1,0 +1,33 @@
+# Render Blueprint: backend (Docker) + frontend (static site).
+# The AI service is hosted separately on Hugging Face Spaces (needs more RAM than Render's free tier).
+services:
+  - type: web
+    name: rayzo-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /v3/api-docs
+    envVars:
+      - key: MONGODB_URI
+        sync: false            # MongoDB Atlas connection string
+      - key: JWT_SECRET
+        generateValue: true    # random 256-bit secret
+      - key: AI_URL
+        sync: false            # e.g. https://<your-hf-user>-rayzo-ai.hf.space
+      - key: AI_INTERNAL_KEY
+        sync: false            # same value as INTERNAL_API_KEY on the AI service
+
+  - type: web
+    name: rayzo-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false            # e.g. https://rayzo-backend.onrender.com

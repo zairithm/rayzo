@@ -1,0 +1,34 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: x_ray.app
+  data:
+    mongodb:
+      uri: ${MONGODB_URI}
+      database: ${MONGODB_DATABASE:bitBuilderdb}
+      auto-index-creation: true
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 20MB
+      max-request-size: 25MB
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: ${JWT_EXPIRATION:86400000}
+
+# FastAPI inference service (also signs the Solana transactions)
+ai:
+  url: ${AI_URL:http://localhost:8000}
+  internal-key: ${AI_INTERNAL_KEY:}
+
+blockchain:
+  enabled: ${BLOCKCHAIN_ENABLED:true}
+  # true = refuse to save a report that could not be anchored (strict audit mode)
+  required: ${BLOCKCHAIN_REQUIRED:false}
+
+springdoc:
+  swagger-ui:
+    path: /
