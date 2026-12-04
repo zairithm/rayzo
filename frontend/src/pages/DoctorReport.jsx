@@ -268,7 +268,7 @@ export default function DoctorReport() {
                 <span className="text-slate-500">
                   Generated:{' '}
                   <span className="font-semibold text-slate-800">
-                    {formatDateTime(report.generatedAt || report.createdAt)}
+                    {formatDateTime(report.generatedAt || report.createdAt || report.uploadedAt)}
                   </span>
                 </span>
               </div>
