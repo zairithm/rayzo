@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { CheckCircle, Clock, Copy, Link, Loader2, ShieldCheck, XCircle } from 'lucide-react'
 import { errorMessage } from '../services/api'
+import { toDate } from '../utils/dates'
 
 export const formatTimestamp = (value) => {
   if (!value) return '—'
@@ -10,8 +11,8 @@ export const formatTimestamp = (value) => {
     const ms = num > 1e12 ? num : num * 1000
     return new Date(ms).toLocaleString()
   }
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString()
+  const d = toDate(value)
+  return d ? d.toLocaleString() : String(value)
 }
 
 export const truncateHash = (hash) => {

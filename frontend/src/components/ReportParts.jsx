@@ -3,6 +3,7 @@ import { AlertTriangle, BadgeCheck, Bot, Flame, Languages, Scan, Bone, Siren } f
 import { CrossMark } from './ui'
 import XrayViewer from './XrayViewer'
 import { LANGS, explainReport } from '../utils/explain'
+import { toDate } from '../utils/dates'
 
 /** Accepts both the camelCase backend shape and the snake_case AI-service shape. */
 export function readAi(report) {
@@ -37,8 +38,8 @@ export function readAi(report) {
 
 export const formatDateTime = (value) => {
   if (!value) return '—'
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString()
+  const d = toDate(value)
+  return d ? d.toLocaleString() : String(value)
 }
 
 export const pct = (v, digits = 1) => (typeof v === 'number' ? `${(v * 100).toFixed(digits)}%` : '—')

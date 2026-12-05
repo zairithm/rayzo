@@ -2,6 +2,7 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContai
 import { BadgeCheck, History } from 'lucide-react'
 import { PriorityBadge, formatDateTime } from './ReportParts'
 import StatusBadge from './StatusBadge'
+import { toDate } from '../utils/dates'
 
 // one colour per finding, same order as the legend
 const SERIES = [
@@ -12,14 +13,14 @@ const SERIES = [
 ]
 
 const shortDate = (v) => {
-  const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short' })
+  const d = toDate(v)
+  return !d ? '' : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short' })
 }
 
 /** Probability of each finding over the patient's scans (oldest -> newest). */
 export function TrendChart({ reports }) {
   const data = [...reports]
-    .sort((a, b) => new Date(a.uploadedAt) - new Date(b.uploadedAt))
+    .sort((a, b) => (toDate(a.uploadedAt) || 0) - (toDate(b.uploadedAt) || 0))
     .map((r, i) => ({
       name: `#${i + 1} ${shortDate(r.uploadedAt)}`,
       ...Object.fromEntries(SERIES.map(({ key }) => [key, Math.round((r.probabilities?.[key] ?? 0) * 100)])),
