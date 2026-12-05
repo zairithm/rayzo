@@ -1,5 +1,5 @@
 """End-to-end tests of the FastAPI app. They load the real model weights, so they are skipped when
-models/best_model.pth is not present (e.g. in a fresh clone before the weights are downloaded)."""
+models/rayzo.onnx is not present."""
 import base64
 import io
 import os
@@ -10,7 +10,7 @@ from PIL import Image
 
 from conftest import colourful_photo, synthetic_chest
 
-WEIGHTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "best_model.pth")
+WEIGHTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "rayzo.onnx")
 pytestmark = pytest.mark.skipif(not os.path.exists(WEIGHTS), reason="model weights not downloaded")
 
 os.environ.setdefault("USE_OLLAMA", "false")

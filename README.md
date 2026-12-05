@@ -9,7 +9,7 @@ This folder is the whole project, restored from the original three repositories:
 |---|---|---|
 | `frontend/` | React 18 + Vite + Tailwind SPA (patient & doctor dashboards) | aviralVishwakarma/rayzo |
 | `backend/` | Spring Boot 3 + Spring Security (JWT) + MongoDB REST API | zairithm/BIT-BUILDERS (`main` + `devOfAi` merged) |
-| `ai-service/` | FastAPI + PyTorch inference service, trained weights in `models/best_model.pth` | zairithm/RAYZO |
+| `ai-service/` | FastAPI inference service (ONNX Runtime); model in `models/rayzo.onnx`, PyTorch weights in `models/best_model.pth` | zairithm/RAYZO |
 | `solana-program/` | Anchor program `rayzo_auditlayer` (already deployed on devnet: `FcsZDye6x3AAWheYgvBrz7MKTzx637M4MiVugrykcAcb`) | zairithm/RAYZO |
 
 ```
@@ -17,7 +17,7 @@ React (Vercel/Render)  ──JWT──▶  Spring Boot (Render)  ──▶  Mong
                                       │        │
                                       │        └──signs submit_report──▶ Solana Devnet (Anchor program)
                                       ▼
-                         FastAPI AI service (HF Spaces)
+                         FastAPI AI service (Render)
 ```
 
 ## What was changed while restoring
@@ -91,7 +91,6 @@ Needs: Python 3.11+, Java 17+, Node 18+, a MongoDB (Atlas free cluster or local)
 # 1) AI service  → http://localhost:8000
 cd ai-service
 python -m venv venv && venv\Scripts\activate      # mac/linux: source venv/bin/activate
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 uvicorn app:app --port 8000
 
@@ -122,23 +121,11 @@ Optional: `ollama pull mistral && ollama serve` for the original Mistral clinici
 Create a free M0 cluster → Database Access: add a user → Network Access: allow `0.0.0.0/0` →
 copy the connection string (`mongodb+srv://user:pass@cluster.../`). That is `MONGODB_URI`.
 
-### 2. AI service → Hugging Face Spaces (Docker, 16 GB RAM free)
-1. huggingface.co → New Space → SDK **Docker** (blank) → name e.g. `rayzo-ai`.
-2. Upload everything inside `ai-service/` (including `models/best_model.pth` — the web uploader handles the 28 MB file).
-3. Add this to the top of the Space's `README.md`:
-   ```
-   ---
-   title: rayzo-ai
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
-4. Space → Settings → **Variables and secrets**:
-   | Name | Value |
-   |---|---|
-   | `USE_OLLAMA` | `false` |
-   | `LLM_API_URL` / `LLM_API_KEY` / `LLM_MODEL` | optional, e.g. `https://api.groq.com/openai/v1/chat/completions`, your Groq key, `llama-3.1-8b-instant` |
-5. URL becomes `https://<user>-rayzo-ai.hf.space` → open `/health` to check.
+### 2. AI service
+It is part of the Render Blueprint below (`rayzo-ai`). The model runs with **ONNX Runtime** (`models/rayzo.onnx`,
+no PyTorch), using about 220 MB of RAM, so it fits Render's free 512 MB instance. Optional env:
+`LLM_API_URL` / `LLM_API_KEY` / `LLM_MODEL` (e.g. Groq free tier) for LLM-written clinician notes.
+After retraining, regenerate the ONNX file with `python ai-service/tools/export_onnx.py` (needs `torch`).
 
 ### Solana wallet (for the backend)
 The wallet that originally deployed the program (`EGp8RXWDEwDsjRM5JGT87XkVoASSvUHUoNh441c9QAux`) still has about 1.1 devnet SOL.
@@ -148,15 +135,16 @@ free devnet SOL from https://faucet.solana.com. Each report costs about 0.002 SO
 ### 3. Backend + frontend → Render
 Push this folder to a GitHub repo → Render → **New → Blueprint** → pick the repo (it reads `render.yaml`).
 Fill in:
-- `rayzo-backend`: `MONGODB_URI`, `AI_URL` (the HF Space URL), `SOLANA_PRIVATE_KEY` (the JSON array from `id.json`),
+- `rayzo-backend`: `MONGODB_URI`, `AI_URL` (the `rayzo-ai` URL, e.g. `https://rayzo-ai.onrender.com`), `SOLANA_PRIVATE_KEY` (the JSON array from `id.json`),
   `CORS_ORIGINS` and `FRONTEND_URL` (the frontend URL), `ADMIN_EMAIL` + `ADMIN_PASSWORD`
 - `rayzo-frontend`: `VITE_API_URL` = the backend URL, e.g. `https://rayzo-backend.onrender.com`
 
 (Or put the frontend on Vercel instead: Root Directory `frontend`, env `VITE_API_URL`; `vercel.json` handles routing.)
 
 Free Render services sleep after 15 min — the first request after that takes about 50 s. The frontend shows a
-"server is waking up" banner. To avoid it, the included GitHub Action `.github/workflows/keep-warm.yml` pings both
-services every 10 minutes: set repository variables `BACKEND_URL` and `AI_URL` (Settings → Secrets and variables → Actions → Variables).
+"server is waking up" banner. The included GitHub Action `.github/workflows/keep-warm.yml` keeps both services awake
+08:30–20:30 IST: set the repository variable `BACKEND_URL` (Settings → Secrets and variables → Actions → Variables).
+It is limited to 12 hours a day because Render's free plan has 750 instance-hours per month for the whole account.
 
 ### Environment variables reference
 

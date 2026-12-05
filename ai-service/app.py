@@ -5,19 +5,17 @@ import tempfile
 
 import cv2
 import numpy as np
-import torch
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
-from torchvision import transforms
 
 from clinician_llm import answer_medical_question, generate_clinician_note
 from confidence import compute_confidence
 from edges import rib_edge_detection
-from gradcam import GradCAM, heatmap_rgba, overlay_on
-from model import DEVICE, LABELS, load_model
+from gradcam import grad_cam, heatmap_rgba, overlay_on
+from model import LABELS, load_model, preprocess
 from segmentation import lung_segmentation
 from triage import compute_triage
 from xray_check import check_chest_xray
@@ -32,13 +30,6 @@ app.add_middleware(
 )
 
 model = load_model()
-gradcam = GradCAM(model)
-
-transform = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize([0.485], [0.229])
-])
 
 
 HEATMAP_MAX_SIDE = 1024
@@ -76,11 +67,7 @@ def predict_image(image_bytes):
     try:
         image.save(temp_path)
 
-        input_tensor = transform(image).unsqueeze(0).to(DEVICE)
-
-        with torch.no_grad():
-            outputs = model(input_tensor)
-            probs = torch.sigmoid(outputs).cpu().numpy()[0]
+        probs, last_conv = model.run(preprocess(image))
 
         probabilities = {LABELS[i]: round(float(probs[i]), 4) for i in range(len(LABELS))}
 
@@ -99,7 +86,7 @@ def predict_image(image_bytes):
     disease_idx = [i for i, l in enumerate(LABELS) if l != "No Finding"]
     top_class = int(max(disease_idx, key=lambda i: probs[i]))
     w, h = fit_size(*image.size)
-    cam = gradcam.generate(input_tensor, top_class, size=(w, h))
+    cam = grad_cam(last_conv, model.head, top_class, size=(w, h))
     gray = cv2.cvtColor(np.asarray(image.convert("L").resize((w, h))), cv2.COLOR_GRAY2BGR)
 
     return {
@@ -126,7 +113,7 @@ def predict_image(image_bytes):
 @app.api_route("/", methods=["GET", "HEAD"])
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
-    return {"status": "ok", "device": DEVICE, "labels": LABELS}
+    return {"status": "ok", "runtime": "onnxruntime", "device": "cpu", "labels": LABELS}
 
 
 @app.post("/predict")

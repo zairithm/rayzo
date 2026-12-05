@@ -1,48 +1,30 @@
 import cv2
 import numpy as np
-import torch
 
 
-class GradCAM:
-    """Grad-CAM on the last convolution layer of the model."""
+def grad_cam(activations, head, class_idx, size=(224, 224)):
+    """Grad-CAM on the last convolution, computed in closed form (no autograd needed).
 
-    def __init__(self, model):
-        self.model = model
-        self.model.eval()
-        self.gradients = None
-        self.activations = None
+    After the last conv, DenseNet-121 does: concat -> BatchNorm (norm5) -> ReLU -> global average
+    pool -> Linear. For class c the gradient of the logit w.r.t. the conv output A[k, i, j] is therefore
+        W[c, k] * s[k] * 1[s[k] * A[k, i, j] + b[k] > 0] / (H * W)
+    with s = gamma / sqrt(var + eps) and b = beta - mean * s - exactly what loss.backward() gives.
+    Returns the class activation map in 0..1, resized to size=(width, height).
+    """
+    a = activations.astype(np.float32)                                   # (C, H, W)
+    s = head["bn_weight"] / np.sqrt(head["bn_var"] + head["bn_eps"])
+    b = head["bn_bias"] - head["bn_mean"] * s
+    relu_open = (a * s[:, None, None] + b[:, None, None]) > 0
+    gradients = head["fc_weight"][class_idx][:, None, None] * s[:, None, None] * relu_open / (a.shape[1] * a.shape[2])
 
-        # Automatically hook the LAST convolution layer
-        for module in reversed(list(self.model.modules())):
-            if isinstance(module, torch.nn.Conv2d):
-                module.register_forward_hook(self.forward_hook)
-                module.register_full_backward_hook(self.backward_hook)
-                break
-
-    def forward_hook(self, module, input, output):
-        self.activations = output
-
-    def backward_hook(self, module, grad_input, grad_output):
-        self.gradients = grad_output[0]
-
-    def generate(self, input_tensor, class_idx, size=(224, 224)):
-        """Returns the class activation map in 0..1, resized to size=(width, height)."""
-        output = self.model(input_tensor)
-        self.model.zero_grad()
-        output[:, class_idx].backward()
-
-        gradients = self.gradients[0].cpu().detach().numpy()
-        activations = self.activations[0].cpu().detach().numpy()
-
-        # Global average pooling of the gradients -> channel weights
-        weights = np.mean(gradients, axis=(1, 2))
-        cam = np.tensordot(weights, activations, axes=1).astype(np.float32)
-        cam = np.maximum(cam, 0)
-        cam = cv2.resize(cam, size, interpolation=cv2.INTER_CUBIC)
-        cam = cam - cam.min()
-        if cam.max() > 0:
-            cam = cam / cam.max()
-        return np.clip(cam, 0, 1)
+    weights = np.mean(gradients, axis=(1, 2))                            # global average pooling of the gradients
+    cam = np.tensordot(weights, a, axes=1).astype(np.float32)
+    cam = np.maximum(cam, 0)
+    cam = cv2.resize(cam, size, interpolation=cv2.INTER_CUBIC)
+    cam = cam - cam.min()
+    if cam.max() > 0:
+        cam = cam / cam.max()
+    return np.clip(cam, 0, 1)
 
 
 def heatmap_rgba(cam):

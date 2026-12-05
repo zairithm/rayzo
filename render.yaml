@@ -1,6 +1,24 @@
-# Render Blueprint: backend (Docker) + frontend (static site).
-# The AI service is hosted separately on Hugging Face Spaces (needs more RAM than Render's free tier).
+# Render Blueprint: AI service + backend (Docker) + frontend (static site), all on the free plan.
+# The AI service runs the model with ONNX Runtime (~220 MB RAM), so it fits a free 512 MB instance.
 services:
+  - type: web
+    name: rayzo-ai
+    runtime: docker
+    rootDir: ai-service
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: USE_OLLAMA
+        value: "false"
+      - key: ORT_THREADS
+        value: "1"
+      # optional: an OpenAI-compatible LLM for nicer clinician notes (template note otherwise)
+      - key: LLM_API_URL
+        sync: false            # e.g. https://api.groq.com/openai/v1/chat/completions
+      - key: LLM_API_KEY
+        sync: false
+
   - type: web
     name: rayzo-backend
     runtime: docker
@@ -14,7 +32,7 @@ services:
       - key: JWT_SECRET
         generateValue: true    # random 256-bit secret
       - key: AI_URL
-        sync: false            # e.g. https://<your-hf-user>-rayzo-ai.hf.space
+        sync: false            # the rayzo-ai URL, e.g. https://rayzo-ai.onrender.com
       - key: SOLANA_PRIVATE_KEY
         sync: false            # devnet wallet: JSON array from ~/.config/solana/id.json
       - key: CORS_ORIGINS

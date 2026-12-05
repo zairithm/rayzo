@@ -1,4 +1,4 @@
-# RAYZO AI inference service - works on Hugging Face Spaces (Docker SDK), Render, Railway, etc.
+# RAYZO AI inference service (ONNX Runtime, no PyTorch) - fits Render's free 512 MB instance
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,4 +20,5 @@ COPY --chown=user . .
 USER user
 
 EXPOSE 7860
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT}"]
+# one worker: a second copy of the model would not fit in 512 MB
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT} --workers 1"]

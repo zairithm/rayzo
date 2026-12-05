@@ -1,6 +1,8 @@
-__pycache__
+# the service runs models/rayzo.onnx; the PyTorch weights are only for tools/export_onnx.py
+models/best_model.pth
+tools/
+tests/
+__pycache__/
 *.pyc
-temp_*.jpg
-.env
-venv
-.git
+.pytest_cache/
+venv/
