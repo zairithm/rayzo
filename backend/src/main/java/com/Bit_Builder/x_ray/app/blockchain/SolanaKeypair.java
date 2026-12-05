@@ -41,17 +41,29 @@ public final class SolanaKeypair {
      * or a Base58 string (as exported by Phantom). Both hold 64 bytes = seed + public key.
      */
     public static SolanaKeypair fromSecret(String raw) {
-        String s = raw.trim();
+        // tolerate copy-paste noise: surrounding quotes, missing [ ], line breaks
+        String s = raw.trim().replaceAll("^[\"']+|[\"']+$", "").trim();
         byte[] secret;
-        if (s.startsWith("[")) {
-            String[] parts = s.substring(1, s.length() - 1).split(",");
+        if (s.contains(",")) {
+            // id.json number array, with or without the brackets
+            String[] parts = s.replaceAll("[\\[\\]\\s]", "").split(",");
             secret = new byte[parts.length];
-            for (int i = 0; i < parts.length; i++) secret[i] = (byte) Integer.parseInt(parts[i].trim());
+            for (int i = 0; i < parts.length; i++) {
+                int v;
+                try {
+                    v = Integer.parseInt(parts[i]);
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("SOLANA_PRIVATE_KEY: expected numbers 0-255 separated by commas");
+                }
+                if (v < 0 || v > 255) throw new IllegalArgumentException("SOLANA_PRIVATE_KEY: numbers must be 0-255");
+                secret[i] = (byte) v;
+            }
         } else {
             secret = Base58.decode(s);
         }
         if (secret.length != 64) {
-            throw new IllegalArgumentException("Solana secret key must be 64 bytes, got " + secret.length);
+            throw new IllegalArgumentException("SOLANA_PRIVATE_KEY must hold 64 bytes, got " + secret.length
+                    + " - paste the whole id.json array or the Base58 key");
         }
         SolanaKeypair kp = fromSeed(Arrays.copyOfRange(secret, 0, 32), Arrays.copyOfRange(secret, 32, 64));
         kp.checkConsistent();

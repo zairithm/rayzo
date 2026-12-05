@@ -44,6 +44,20 @@ class SolanaClientTest {
     }
 
     @Test
+    void acceptsCopyPasteVariantsOfTheKeyArray() {
+        byte[] seed = HEX.parseHex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+        byte[] pub = HEX.parseHex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+        StringBuilder nums = new StringBuilder();
+        for (int i = 0; i < 64; i++) nums.append(i == 0 ? "" : ",").append((i < 32 ? seed[i] : pub[i - 32]) & 0xff);
+        String expected = SolanaKeypair.fromSecret("[" + nums + "]").address();
+
+        assertEquals(expected, SolanaKeypair.fromSecret(nums.toString()).address());                     // no brackets
+        assertEquals(expected, SolanaKeypair.fromSecret("\"[" + nums + "]\"").address());               // quoted
+        assertEquals(expected, SolanaKeypair.fromSecret(" [\n" + nums.toString().replace(",", ", ") + "\n] ").address()); // spaced
+        assertThrows(IllegalArgumentException.class, () -> SolanaKeypair.fromSecret("1,2,3"));         // too short
+    }
+
+    @Test
     void rejectsMismatchedSecret() {
         byte[] secret = new byte[64];
         secret[40] = 1; // public half does not belong to the seed
